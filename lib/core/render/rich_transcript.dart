@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
 
 import '../l10n/l10n.dart';
 import 'artifact_library.dart';
@@ -256,6 +257,21 @@ class MathBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Typeset the expression (#418); malformed TeX keeps the old labelled
+    // source view so a bad reply still reads verbatim instead of erroring.
+    final fallback = Column(
+      crossAxisAlignment: piece.display
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
+      children: [
+        Text(
+          piece.display
+              ? context.sharedL10n.render_maths_source
+              : context.sharedL10n.render_inline_maths_source,
+        ),
+        Text(piece.source, key: const Key('math-expression')),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
@@ -263,13 +279,11 @@ class MathBlock extends StatelessWidget {
             ? CrossAxisAlignment.center
             : CrossAxisAlignment.start,
         children: [
-          // The expression is shown as written; it is not typeset.
-          Text(
-            piece.display
-                ? context.sharedL10n.render_maths_source
-                : context.sharedL10n.render_inline_maths_source,
+          Math.tex(
+            piece.source,
+            mathStyle: piece.display ? MathStyle.display : MathStyle.text,
+            onErrorFallback: (_) => fallback,
           ),
-          Text(piece.source, key: const Key('math-expression')),
         ],
       ),
     );

@@ -3,6 +3,8 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hermes_android/core/render/math_markdown.dart';
+import 'package:hermes_android/core/render/rich_blocks.dart';
+import 'package:hermes_android/core/render/rich_transcript.dart';
 
 // Issue #418: \$...\$ and \$\$...\$\$ must typeset in chat replies while
 // code stays literal, malformed TeX degrades to source and currency text
@@ -63,5 +65,34 @@ void main() {
   testWidgets('empty dollar pair is not math', (tester) async {
     await tester.pumpWidget(_render(r'zero: $$ here'));
     expect(find.byType(Math), findsNothing);
+  });
+
+  // The transcript's piece splitter claims $..$/$$..$$ into MathPieces
+  // before markdown runs, so MathBlock is the real chat path (#418).
+  testWidgets('MathBlock typesets a valid expression', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MathBlock(piece: MathPiece(r'e^{i\pi}+1=0', display: false)),
+        ),
+      ),
+    );
+    expect(find.byType(Math), findsOneWidget);
+    expect(find.textContaining(r'\pi'), findsNothing);
+    expect(find.byKey(const Key('math-expression')), findsNothing);
+  });
+
+  testWidgets('MathBlock keeps the labelled source for malformed TeX', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MathBlock(piece: MathPiece(r'\unknowncmd{x}', display: true)),
+        ),
+      ),
+    );
+    expect(find.byKey(const Key('math-expression')), findsOneWidget);
+    expect(find.text(r'\unknowncmd{x}'), findsOneWidget);
   });
 }
