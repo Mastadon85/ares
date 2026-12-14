@@ -1,0 +1,60 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
+import 'package:markdown/markdown.dart' as md;
+
+/// LaTeX math for the chat markdown pipeline (issue #418).
+///
+/// Pass [mathInlineSyntaxes] and [mathBuilders] to a [MarkdownBody] to
+/// typeset `$$...$$` (display) and `$...$` (inline) while leaving code
+/// untouched: the markdown parser claims code spans and fenced blocks
+/// before inline syntaxes run, so `$x$` inside backticks or a fence stays
+/// literal. Currency text like "$5 and $10" is not mistaken for math —
+/// the inline form requires non-space padding on both sides of the body
+/// and rejects a closing `$` followed by a digit. Malformed TeX degrades
+/// to the raw source instead of an error box.
+final List<md.InlineSyntax> mathInlineSyntaxes = [_MathSyntax()];
+
+final Map<String, MarkdownElementBuilder> mathBuilders = {
+  'math': _MathBuilder(),
+};
+
+class _MathSyntax extends md.InlineSyntax {
+  _MathSyntax()
+    : super(
+        // Display first so `$$..$$` never degrades to two inline matches.
+        // Inline: `$…$` with no space after the opener, no space before the
+        // closer and no digit after the closer — the "costs $5 and $10"
+        // shape must stay prose.
+        r'\$\$((?:\\.|[^$\\])+)\$\$'
+        r'|\$(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)\$(?!\d)',
+      );
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    final display = match.group(1);
+    final tex = display ?? match.group(2);
+    if (tex == null || tex.trim().isEmpty) return false;
+    final element = md.Element.text('math', tex);
+    element.attributes['display'] = display != null ? '1' : '0';
+    parser.addNode(element);
+    return true;
+  }
+}
+
+class _MathBuilder extends MarkdownElementBuilder {
+  @override
+  Widget visitElementAfter(md.Element element, TextStyle? preferredStyle) {
+    final tex = element.textContent;
+    return Math.tex(
+      tex,
+      mathStyle: element.attributes['display'] == '1'
+          ? MathStyle.display
+          : MathStyle.text,
+      textStyle: preferredStyle,
+      // A malformed equation reads better as its own source than as the
+      // package's red error box — the reply stays scannable.
+      onErrorFallback: (_) => Text(tex, style: preferredStyle),
+    );
+  }
+}

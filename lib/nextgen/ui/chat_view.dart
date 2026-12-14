@@ -21,6 +21,7 @@ import '../../core/agent_browser/agent_browser_platform.dart';
 import '../../core/parked_automotive.dart';
 import '../../core/models/attachment_draft.dart';
 import '../../core/preview/chat_preview.dart';
+import '../../core/render/math_markdown.dart';
 import '../../core/render/render_scope.dart';
 import '../../core/capabilities/capability_admin.dart';
 import '../../core/render/catalog_install.dart';
@@ -4978,6 +4979,10 @@ class _AssistantBlockState extends State<_AssistantBlock> {
     final used = <String>{};
     Widget parse(String text) => MarkdownBody(
       data: text,
+      // LaTeX math (#418): $..$ / $$..$$ typeset, code untouched, malformed
+      // TeX degrades to source. Shared config so every reply surface agrees.
+      inlineSyntaxes: mathInlineSyntaxes,
+      builders: mathBuilders,
       // Plain text inside the reply's one SelectionArea so a drag can run
       // across paragraphs and code fences; a SelectableText here would be
       // its own island and confine the selection to a single block.
