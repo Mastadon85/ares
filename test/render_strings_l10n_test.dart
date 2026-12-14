@@ -148,8 +148,12 @@ void main() {
           app(
             Column(
               children: [
-                const MathBlock(piece: MathPiece('x^2', display: true)),
-                const MathBlock(piece: MathPiece('y', display: false)),
+                // Malformed TeX keeps the labelled-source fallback, which is
+                // what carries these localized strings (valid TeX typesets).
+                const MathBlock(piece: MathPiece('\\unknown{x}', display: true)),
+                const MathBlock(
+                  piece: MathPiece('\\unknown{y}', display: false),
+                ),
                 DiagramView(model: parseMermaid('flowchart TD\nA --> B')!),
                 DiagramView(
                   model: parseMermaid('sequenceDiagram\nAlice->>Bob: Hello')!,
