@@ -355,6 +355,10 @@ class NgCommandItem extends NgItem {
   NgCommandItem(super.key, this.command, {required this.time});
 }
 
+/// Exact literal ASCII control token emitted by scheduled/background turns
+/// when there is nothing new to report (see `CronTaskPrompt`).
+const kNgSilentToken = '[SILENT]';
+
 class NgAssistantItem extends NgItem {
   String text = '';
   String reasoning = '';
@@ -377,6 +381,10 @@ class NgAssistantItem extends NgItem {
   NgAssistantItem(super.key, {this.open = true, this.time});
 
   bool get isEmpty => text.isEmpty && reasoning.isEmpty && tools.isEmpty;
+
+  /// Whether this turn's trimmed text is the exact literal `[SILENT]` control
+  /// token (case-sensitive; false whenever combined with other content).
+  bool get isSilent => text.trim() == kNgSilentToken;
 }
 
 /// One human prompt entry in the unified conversation timeline (server-backed
