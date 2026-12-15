@@ -259,33 +259,35 @@ class MathBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     // Typeset the expression (#418); malformed TeX keeps the old labelled
     // source view so a bad reply still reads verbatim instead of erroring.
-    final fallback = Column(
-      crossAxisAlignment: piece.display
-          ? CrossAxisAlignment.center
-          : CrossAxisAlignment.start,
-      children: [
-        Text(
-          piece.display
-              ? context.sharedL10n.render_maths_source
-              : context.sharedL10n.render_inline_maths_source,
+    final content = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Math.tex(
+        piece.source,
+        mathStyle: piece.display ? MathStyle.display : MathStyle.text,
+        onErrorFallback: (_) => Column(
+          crossAxisAlignment: piece.display
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
+          children: [
+            Text(
+              piece.display
+                  ? context.sharedL10n.render_maths_source
+                  : context.sharedL10n.render_inline_maths_source,
+            ),
+            Text(piece.source, key: const Key('math-expression')),
+          ],
         ),
-        Text(piece.source, key: const Key('math-expression')),
-      ],
+      ),
     );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: piece.display
-            ? CrossAxisAlignment.center
-            : CrossAxisAlignment.start,
-        children: [
-          Math.tex(
-            piece.source,
-            mathStyle: piece.display ? MathStyle.display : MathStyle.text,
-            onErrorFallback: (_) => fallback,
-          ),
-        ],
-      ),
+      child: piece.display
+          ? Align(
+              alignment: Alignment.center,
+              heightFactor: 1.0,
+              child: content,
+            )
+          : content,
     );
   }
 }

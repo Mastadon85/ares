@@ -95,4 +95,130 @@ void main() {
     expect(find.byKey(const Key('math-expression')), findsOneWidget);
     expect(find.text(r'\unknowncmd{x}'), findsOneWidget);
   });
+
+  testWidgets('long formulas do not overflow in narrow columns', (
+    tester,
+  ) async {
+    const longTex =
+        r'\sum_{k=0}^{n} \binom{n}{k} x^{k} y^{n-k} = '
+        r'(x + y)^{n} = a_0 + a_1 + a_2 + a_3 + a_4 + a_5';
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 200,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const MathBlock(piece: MathPiece(longTex, display: true)),
+                const MathBlock(piece: MathPiece(longTex, display: false)),
+                MarkdownBody(
+                  data: '\$\$$longTex\$\$',
+                  inlineSyntaxes: mathInlineSyntaxes,
+                  builders: mathBuilders,
+                ),
+                MarkdownBody(
+                  data: 'See \$$longTex\$ here',
+                  inlineSyntaxes: mathInlineSyntaxes,
+                  builders: mathBuilders,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(Math), findsNWidgets(4));
+  });
+
+  testWidgets('_MathBuilder inherits parent TextStyle for valid and fallback', (
+    tester,
+  ) async {
+    const headingStyle = TextStyle(fontSize: 30, color: Colors.teal);
+    const bodyStyle = TextStyle(fontSize: 22, color: Colors.purple);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: MarkdownBody(
+              data: '# Title \$a + b\$\n\nBody \$\\unknowncmd{x}\$',
+              inlineSyntaxes: mathInlineSyntaxes,
+              builders: mathBuilders,
+              styleSheet: MarkdownStyleSheet(h1: headingStyle, p: bodyStyle),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final mathWidgets = tester.widgetList<Math>(find.byType(Math)).toList();
+    expect(mathWidgets, hasLength(2));
+    expect(mathWidgets.first.textStyle?.fontSize, 30);
+    expect(mathWidgets.first.textStyle?.color, Colors.teal);
+
+    final fallbackText = tester.widget<Text>(find.text(r'\unknowncmd{x}'));
+    expect(fallbackText.style?.fontSize, 22);
+    expect(fallbackText.style?.color, Colors.purple);
+  });
+
+  testWidgets('MathBlock centers display math and start-aligns inline math', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 300,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                MathBlock(piece: MathPiece('x^2', display: true)),
+                MathBlock(piece: MathPiece('y^2', display: false)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final mathFinder = find.byType(Math);
+    expect(mathFinder, findsNWidgets(2));
+    expect(tester.getCenter(mathFinder.at(0)).dx, closeTo(150.0, 1.0));
+    expect(tester.getTopLeft(mathFinder.at(1)).dx, closeTo(0.0, 1.0));
+  });
+
+  testWidgets(
+    'richProseWidgets keeps inline code-span math literal end-to-end',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: richProseWidgets(
+                  text: r'Use `$x^2$` in code and real $e^{i\pi}+1=0$ here',
+                  markdown: (chunk) => MarkdownBody(
+                    data: chunk,
+                    inlineSyntaxes: mathInlineSyntaxes,
+                    builders: mathBuilders,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(Math), findsOneWidget);
+      expect(find.textContaining(r'$x^2$'), findsOneWidget);
+      expect(find.textContaining('`'), findsNothing);
+      expect(find.textContaining(r'\pi'), findsNothing);
+    },
+  );
 }

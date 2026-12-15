@@ -43,18 +43,39 @@ class _MathSyntax extends md.InlineSyntax {
 }
 
 class _MathBuilder extends MarkdownElementBuilder {
-  @override
-  Widget visitElementAfter(md.Element element, TextStyle? preferredStyle) {
+  Widget _buildMath(md.Element element, TextStyle? style) {
     final tex = element.textContent;
-    return Math.tex(
-      tex,
-      mathStyle: element.attributes['display'] == '1'
-          ? MathStyle.display
-          : MathStyle.text,
-      textStyle: preferredStyle,
-      // A malformed equation reads better as its own source than as the
-      // package's red error box — the reply stays scannable.
-      onErrorFallback: (_) => Text(tex, style: preferredStyle),
+    final display = element.attributes['display'] == '1';
+    final scrollable = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Math.tex(
+        tex,
+        mathStyle: display ? MathStyle.display : MathStyle.text,
+        textStyle: style,
+        // A malformed equation reads better as its own source than as the
+        // package's red error box — the reply stays scannable.
+        onErrorFallback: (_) => Text(tex, style: style),
+      ),
     );
+    if (display) {
+      return Align(
+        alignment: Alignment.center,
+        heightFactor: 1.0,
+        child: scrollable,
+      );
+    }
+    return scrollable;
   }
+
+  @override
+  Widget visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) => _buildMath(element, preferredStyle ?? parentStyle);
+
+  @override
+  Widget visitElementAfter(md.Element element, TextStyle? preferredStyle) =>
+      _buildMath(element, preferredStyle);
 }

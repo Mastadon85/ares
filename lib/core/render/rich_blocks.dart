@@ -812,6 +812,67 @@ final _inlineMath = RegExp(r'(?<!\$)\$([^$\n]+)\$(?!\$)');
 bool _mathLike(String body) =>
     body.contains(r'\') || body.contains('^') || body.contains('_');
 
+/// Non-overlapping backtick code spans `[start, end)`, found in O(n) time so
+/// math matching skips expressions written inside inline code.
+List<(int, int)> _codeSpans(String text) {
+  if (!text.contains('`')) return const [];
+  final runs = <(int, int)>[];
+  final byLength = <int, List<int>>{};
+  var i = 0;
+  while (i < text.length) {
+    if (text.codeUnitAt(i) != 0x60 /* ` */ ) {
+      i++;
+      continue;
+    }
+    final start = i;
+    while (i < text.length && text.codeUnitAt(i) == 0x60) {
+      i++;
+    }
+    final index = runs.length;
+    runs.add((start, i));
+    (byLength[i - start] ??= <int>[]).add(index);
+  }
+  final spans = <(int, int)>[];
+  final cursors = <int, int>{};
+  var r = 0;
+  while (r < runs.length) {
+    final (start, end) = runs[r];
+    final len = end - start;
+    final list = byLength[len]!;
+    var pos = cursors[len] ?? 0;
+    while (pos < list.length && list[pos] <= r) {
+      pos++;
+    }
+    cursors[len] = pos;
+    if (pos < list.length) {
+      final closeIndex = list[pos];
+      spans.add((start, runs[closeIndex].$2));
+      cursors[len] = pos + 1;
+      r = closeIndex + 1;
+    } else {
+      r++;
+    }
+  }
+  return spans;
+}
+
+bool _overlapsCodeSpan(int start, int end, List<(int, int)> spans) {
+  var lo = 0;
+  var hi = spans.length - 1;
+  while (lo <= hi) {
+    final mid = (lo + hi) >> 1;
+    final (spanStart, spanEnd) = spans[mid];
+    if (end <= spanStart) {
+      hi = mid - 1;
+    } else if (start >= spanEnd) {
+      lo = mid + 1;
+    } else {
+      return true;
+    }
+  }
+  return false;
+}
+
 List<String> _cells(String line) {
   final body = line.trim();
   final cells = <String>[];
@@ -1008,11 +1069,14 @@ List<TranscriptPiece> _piecesFromProse(String text, {bool tablesOnly = false}) {
     if (text.contains('<details')) _details(text, matches);
     _directives(text, matches);
     _alerts(text, matches);
+    final codeSpans = _codeSpans(text);
     take(_displayMath, (match) {
+      if (_overlapsCodeSpan(match.start, match.end, codeSpans)) return null;
       final body = match.group(1)!.trim();
       return _mathLike(body) ? MathPiece(body, display: true) : null;
     });
     take(_inlineMath, (match) {
+      if (_overlapsCodeSpan(match.start, match.end, codeSpans)) return null;
       final body = match.group(1)!.trim();
       return _mathLike(body) ? MathPiece(body, display: false) : null;
     });

@@ -58,6 +58,15 @@ the Unicode Character Database
 ([Unicode License v3](third_party/licenses/Unicode-3.0.txt), Copyright
 © 1991-2026 Unicode, Inc.). Both notices are shown in the app's licences.
 
+LaTeX math expressions in chat replies are typeset offline with the Dart
+`flutter_math_fork` 0.7.4 package (Apache License 2.0; ships no `NOTICE` file),
+whose bundled KaTeX font assets are under the MIT Licence (Copyright (c) 2018
+Khan Academy). Its transitive dependencies are likewise permissively licensed
+(`flutter_svg`, `provider`, `nested` and `path_parsing` under MIT; `tuple`
+under BSD-2-Clause; `vector_graphics`, `vector_graphics_codec` and
+`vector_graphics_compiler` under BSD-3-Clause). Their licence texts are bundled
+with the app's package licences.
+
 The completion sounds `ares_mail.wav` and `ares_reminder.wav` (in
 `android/app/src/main/res/raw/`, `ios/Runner/` and `macos/Runner/`) and the
 in-app chime are original tones made for this application. They contain no
