@@ -28,13 +28,25 @@ class _MathSyntax extends md.InlineSyntax {
         // shape must stay prose.
         r'\$\$((?:\\.|[^$\\])+)\$\$'
         r'|\$(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)\$(?!\d)',
+        // Both forms open with '$': skip the regex entirely at other
+        // positions.
+        startCharacter: 0x24,
       );
 
   @override
   bool onMatch(md.InlineParser parser, Match match) {
     final display = match.group(1);
     final tex = display ?? match.group(2);
-    if (tex == null || tex.trim().isEmpty) return false;
+    if (tex == null || tex.trim().isEmpty) {
+      // package:markdown claims the parser position whenever the regex
+      // matches and only advances when onMatch returns true — declining
+      // the match outright would retry it forever (a whitespace-only body
+      // like `$$ $$` would freeze the reply). Advance past the match by
+      // hand instead: `advanceBy` keeps the text buffer's start where it
+      // is, so the whole match flushes on as literal prose.
+      parser.advanceBy(match[0]!.length);
+      return false;
+    }
     final element = md.Element.text('math', tex);
     element.attributes['display'] = display != null ? '1' : '0';
     parser.addNode(element);

@@ -35,6 +35,20 @@ void main() {
     expect(find.textContaining(r'\frac'), findsNothing);
   });
 
+  testWidgets('whitespace-only display math stays literal prose', (tester) async {
+    // Regression: `$$ $$` matched the syntax but was declined in onMatch,
+    // and package:markdown retries an unconsumed match forever — the
+    // reply froze instead of rendering.
+    await tester.pumpWidget(_render(r'empty: $$ $$ done'));
+    expect(find.byType(Math), findsNothing);
+    expect(find.textContaining(r'$$ $$'), findsOneWidget);
+  });
+
+  testWidgets('newline-only display math stays literal prose', (tester) async {
+    await tester.pumpWidget(_render('a\n\$\$\n\$\$\nb'));
+    expect(find.byType(Math), findsNothing);
+  });
+
   testWidgets('math inside inline code stays literal', (tester) async {
     await tester.pumpWidget(_render(r'Use `$x$` in code'));
     expect(find.byType(Math), findsNothing);
