@@ -389,6 +389,93 @@ void main() {
   });
 
   testWidgets(
+    'expanding the breakdown then hiding context-usage hides the breakdown '
+    'while another chip keeps the bar mounted',
+    (tester) async {
+      Widget bar({required bool meterVisible}) {
+        var layout = StatusBarLayout.defaults()
+            .setVisible('context-usage', meterVisible)
+            .setVisible('session-timer', true);
+        return MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ComposerContextStatus(
+              layout: layout,
+              usage: const UsageReading(
+                contextUsed: 20000,
+                contextMax: 100000,
+                contextPercent: 20,
+              ),
+              breakdown: const ContextReading(
+                categories: [
+                  ContextCategory(
+                    id: 'system',
+                    label: 'System prompt',
+                    tokens: 4000,
+                  ),
+                ],
+                contextUsed: 20000,
+                contextMax: 100000,
+                contextPercent: 20,
+                estimated: true,
+                usable: true,
+              ),
+              sessionSinceMs: 1_700_000_000_000,
+              nowMs: 1_700_000_061_000,
+              compact: true,
+              showMenu: false,
+              maxHeight: 200,
+              onLayout: (_) {},
+            ),
+          ),
+        );
+      }
+
+      await tester.pumpWidget(bar(meterVisible: true));
+
+      // Compact: the breakdown starts collapsed behind an explicit toggle.
+      expect(
+        find.byKey(const ValueKey('composer-context-breakdown')),
+        findsNothing,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('composer-context-breakdown-toggle')),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('composer-context-breakdown')),
+        findsOneWidget,
+        reason: 'tapping the meter expands the breakdown',
+      );
+
+      // Hide context-usage while session-timer keeps the bar mounted. The
+      // expanded flag was latched true by the tap, so without gating on
+      // showMeter the breakdown stays rendered with no toggle left to
+      // collapse it.
+      await tester.pumpWidget(bar(meterVisible: false));
+
+      expect(
+        find.byKey(const ValueKey('composer-context-meter')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('composer-context-status')),
+        findsOneWidget,
+        reason: 'the session-timer chip keeps the bar alive',
+      );
+      expect(
+        find.byKey(const ValueKey('composer-context-breakdown')),
+        findsNothing,
+        reason:
+            'a hidden meter must not leave its breakdown stuck open '
+            'with no toggle to collapse it',
+      );
+    },
+  );
+
+  testWidgets(
     'narrow meter at 2.0x text scale fits without overflow and exposes expanded semantics',
     (tester) async {
       final semantics = tester.ensureSemantics();
