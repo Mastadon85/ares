@@ -3394,6 +3394,7 @@ class NgChatController extends ChangeNotifier
         _finishTurn(failed: true);
       case 'message.complete' || 'turn.end':
         final live = running;
+        var replySilent = false;
         if (!viewingHistoryWindow) {
           final reply = _openReply();
           final text = s('text');
@@ -3407,6 +3408,7 @@ class NgChatController extends ChangeNotifier
             reply.outputTokens = u.output;
           }
           reply.time = DateTime.now();
+          replySilent = reply.isSilent;
         }
         promptCacheWarmUntil = NgUsage.cacheDeadline(p, promptCacheWarmUntil);
         final outcome = s('status');
@@ -3414,8 +3416,11 @@ class NgChatController extends ChangeNotifier
         lastTurnInterrupted = outcome == 'interrupted';
         _finishTurn(failed: lastTurnFailed);
         // The in-app cue for a live reply that finished here (Desktop plays
-        // it on message.complete); a stopped or failed turn has none.
-        if (live && !lastTurnFailed && !lastTurnInterrupted) {
+        // it on message.complete); a stopped, failed, or [SILENT] turn has none.
+        if (live &&
+            !lastTurnFailed &&
+            !lastTurnInterrupted &&
+            !replySilent) {
           CompletionCuePlayer.instance.turnFinished(
             '${gateway.connection.id}|${storedId ?? runtimeId}',
           );
