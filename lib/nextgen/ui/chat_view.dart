@@ -12,6 +12,7 @@ import '../../core/services/remote_workspace.dart' show RemoteWorkspaceOwner;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
@@ -480,6 +481,8 @@ class _NgChatViewState extends State<NgChatView>
   final _focus = FocusNode();
   final _reader = GlobalKey<TranscriptReaderState>();
   final _scroll = ScrollController();
+  static const double _scrollToBottomThreshold = 200.0;
+  bool _showScrollToBottom = false;
   Timer? _ticker;
 
   /// Files picked for the next message.
@@ -753,13 +756,7 @@ class _NgChatViewState extends State<NgChatView>
         _imageDraftRevision++;
       }),
     );
-    _scroll.addListener(() {
-      if (_scroll.hasClients &&
-          _scroll.position.userScrollDirection != ScrollDirection.idle) {
-        _autoPages = 0;
-      }
-      _maybeLoadOlder();
-    });
+    _scroll.addListener(_onScroll);
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (chat.running && mounted) setState(() {});
     });
@@ -785,6 +782,7 @@ class _NgChatViewState extends State<NgChatView>
   void didUpdateWidget(covariant NgChatView old) {
     super.didUpdateWidget(old);
     if (old.chat != chat) {
+      _showScrollToBottom = false;
       _showSessionFiles = false;
       _preview.close();
       _imageDraftRevision++;
@@ -1244,6 +1242,9 @@ class _NgChatViewState extends State<NgChatView>
     if (runtimeBound && !ended) {
       unawaited(_loadBreakdown());
     }
+    if (chat.items.isEmpty && _showScrollToBottom) {
+      _showScrollToBottom = false;
+    }
     setState(() {});
   }
 
@@ -1361,6 +1362,53 @@ class _NgChatViewState extends State<NgChatView>
   int? get _runningSinceMs => chat.running && chat.turnStartedAt != null
       ? chat.turnStartedAt!.millisecondsSinceEpoch
       : null;
+
+  void _onScroll() {
+    if (_scroll.hasClients &&
+        _scroll.position.userScrollDirection != ScrollDirection.idle) {
+      _autoPages = 0;
+    }
+    _updateScrollToBottom();
+    _maybeLoadOlder();
+  }
+
+  void _updateScrollToBottom({ScrollMetrics? metrics}) {
+    final ScrollMetrics? m =
+        metrics ??
+        (_scroll.hasClients &&
+                _scroll.position.hasPixels &&
+                _scroll.position.hasContentDimensions
+            ? _scroll.position
+            : null);
+    // The transcript ListView is reversed: minScrollExtent (0) is the newest
+    // message at the visual bottom, so scrolling up increases pixels.
+    final show =
+        chat.items.isNotEmpty &&
+        m != null &&
+        m.maxScrollExtent > m.minScrollExtent &&
+        (m.pixels - m.minScrollExtent) > _scrollToBottomThreshold;
+    if (show == _showScrollToBottom || !mounted) return;
+    if (WidgetsBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _updateScrollToBottom();
+      });
+      return;
+    }
+    setState(() => _showScrollToBottom = show);
+  }
+
+  void _scrollToBottom() {
+    if (!_scroll.hasClients) return;
+    _reader.currentState?.rememberLatest();
+    unawaited(
+      _scroll.animateTo(
+        _scroll.position.minScrollExtent,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      ),
+    );
+  }
 
   /// The transcript is reversed, so its top is the scroll's far end: fetch
   /// the page before when the reader gets near it.
@@ -3102,7 +3150,14 @@ class _NgChatViewState extends State<NgChatView>
                       child: LayoutBuilder(
                         builder: (context, body) => Column(
                           children: [
-                            Expanded(child: _transcript(c)),
+                            Expanded(
+                              child: Stack(
+                                children: [
+                                  Positioned.fill(child: _transcript(c)),
+                                  _scrollToBottomButton(c),
+                                ],
+                              ),
+                            ),
                             // Everything under the transcript shares one
                             // strip bounded by the body (which the keyboard
                             // has already shrunk): the cards keep their own
@@ -3678,35 +3733,96 @@ class _NgChatViewState extends State<NgChatView>
               prompt: item is NgUserItem,
             ),
       ],
-      child: ListView.builder(
-        key: const ValueKey('ng-transcript'),
-        controller: _scroll,
-        reverse: true,
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        itemCount: items.length + lead + older,
-        findChildIndexCallback: (key) => indexOf[key],
-        itemBuilder: (context, index) {
-          if (chat.running && index == 0) return _statusLine(c);
-          if (older == 1 && index == items.length + lead) {
-            return const Padding(
-              key: ValueKey('ng-loading-older'),
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: Center(
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            );
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: (n) {
+          if (n.depth == 0 && n.metrics.axis == Axis.vertical) {
+            _updateScrollToBottom(metrics: n.metrics);
           }
-          final i = items.length - 1 - (index - lead);
-          final item = items[i];
-          return KeyedSubtree(
-            key: ValueKey(item.key),
-            child: _row(c, item, i, lastUserIndex),
-          );
+          return false;
         },
+        child: ListView.builder(
+          key: const ValueKey('ng-transcript'),
+          controller: _scroll,
+          reverse: true,
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          itemCount: items.length + lead + older,
+          findChildIndexCallback: (key) => indexOf[key],
+          itemBuilder: (context, index) {
+            if (chat.running && index == 0) return _statusLine(c);
+            if (older == 1 && index == items.length + lead) {
+              return const Padding(
+                key: ValueKey('ng-loading-older'),
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              );
+            }
+            final i = items.length - 1 - (index - lead);
+            final item = items[i];
+            return KeyedSubtree(
+              key: ValueKey(item.key),
+              child: _row(c, item, i, lastUserIndex),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _scrollToBottomButton(NgColors c) {
+    final visible = chat.items.isNotEmpty && _showScrollToBottom;
+    return PositionedDirectional(
+      end: 16,
+      bottom: 12,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        reverseDuration: const Duration(milliseconds: 150),
+        switchInCurve: Curves.easeOut,
+        switchOutCurve: Curves.easeIn,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.85, end: 1.0).animate(animation),
+            child: child,
+          ),
+        ),
+        child: visible
+            ? Semantics(
+                key: const ValueKey('ng-scroll-to-bottom-semantics'),
+                label: 'Scroll to bottom',
+                child: Tooltip(
+                  message: 'Scroll to bottom',
+                  excludeFromSemantics: true,
+                  child: Material(
+                    elevation: 2,
+                    color: c.surface2,
+                    shadowColor: Theme.of(context).colorScheme.shadow,
+                    shape: CircleBorder(
+                      side: BorderSide(color: c.strokeStrong),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: IconButton(
+                      key: const ValueKey('ng-scroll-to-bottom'),
+                      onPressed: _scrollToBottom,
+                      color: c.text,
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      style: IconButton.styleFrom(
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                      ),
+                      icon: const Icon(Icons.arrow_downward_rounded),
+                    ),
+                  ),
+                ),
+              )
+            : const SizedBox.shrink(),
       ),
     );
   }
