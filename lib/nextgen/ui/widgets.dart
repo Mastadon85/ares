@@ -931,32 +931,58 @@ Future<String?> ngPromptText(
   required String title,
   String initial = '',
   String? confirm,
-}) async {
-  final controller = TextEditingController(text: initial);
-  final result = await showDialog<String>(
-    context: context,
-    useRootNavigator: false,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        onSubmitted: (v) => Navigator.pop(context, v),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(ngL.ng_cancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, controller.text),
-          child: Text(confirm ?? ngL.ng_save),
-        ),
-      ],
-    ),
+}) => showDialog<String>(
+  context: context,
+  useRootNavigator: false,
+  builder: (_) =>
+      _NgPromptTextDialog(title: title, initial: initial, confirm: confirm),
+);
+
+class _NgPromptTextDialog extends StatefulWidget {
+  const _NgPromptTextDialog({
+    required this.title,
+    required this.initial,
+    this.confirm,
+  });
+
+  final String title;
+  final String initial;
+  final String? confirm;
+
+  @override
+  State<_NgPromptTextDialog> createState() => _NgPromptTextDialogState();
+}
+
+class _NgPromptTextDialogState extends State<_NgPromptTextDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initial,
   );
-  controller.dispose();
-  return result;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(
+      controller: _controller,
+      autofocus: true,
+      onSubmitted: (v) => Navigator.pop(context, v),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(ngL.ng_cancel),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _controller.text),
+        child: Text(widget.confirm ?? ngL.ng_save),
+      ),
+    ],
+  );
 }
 
 /// Asks to confirm a destructive action.
