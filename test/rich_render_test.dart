@@ -563,6 +563,30 @@ void main() {
     expect(find.text('Notes directive'), findsNothing);
     expect(find.text('::notes{text="Remember the milk"}'), findsOneWidget);
   });
+
+  // Issue #418 review: code-span pairing must follow CommonMark block rules.
+  group('code spans vs math (escaped backticks, blank lines)', () {
+    int mathPieces(String text) => splitRichProse(text)
+        .whereType<RichPiece>()
+        .where((piece) => piece.value is MathPiece)
+        .length;
+
+    test('an escaped backtick never opens or closes a code span', () {
+      // `\`` used to mis-pair with the real opener, splitting the genuine
+      // span apart and leaking the math written inside it.
+      expect(mathPieces(r'\` b `$z^2$` c'), 0);
+    });
+
+    test('code spans do not pair across a blank line', () {
+      // A blank line is a block boundary: the backticks live in separate
+      // paragraphs, so the math between them stays math.
+      expect(mathPieces('x `a\n\nb \$y^2\$ c` y'), 1);
+    });
+
+    test('ordinary inline code still hides math', () {
+      expect(mathPieces('use `\$q^2\$` verbatim'), 0);
+    });
+  });
 }
 
 Widget _app({

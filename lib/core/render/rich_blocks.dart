@@ -813,19 +813,40 @@ bool _mathLike(String body) =>
     body.contains(r'\') || body.contains('^') || body.contains('_');
 
 /// Non-overlapping backtick code spans `[start, end)`, found in O(n) time so
-/// math matching skips expressions written inside inline code.
+/// math matching skips expressions written inside inline code. Pairing is
+/// resolved per paragraph (a blank line is a block boundary in CommonMark,
+/// so spans never cross one) and backslash escapes like `` \` `` are literal
+/// text, never span edges — otherwise a stray escaped backtick mis-pairs
+/// with a later real span and math inside backticks leaks out.
 List<(int, int)> _codeSpans(String text) {
   if (!text.contains('`')) return const [];
+  final spans = <(int, int)>[];
+  var blockStart = 0;
+  for (final boundary in RegExp(r'\n[ \t]*\n').allMatches(text)) {
+    spans.addAll(_codeSpansInBlock(text, blockStart, boundary.start));
+    blockStart = boundary.end;
+  }
+  spans.addAll(_codeSpansInBlock(text, blockStart, text.length));
+  return spans;
+}
+
+List<(int, int)> _codeSpansInBlock(String text, int from, int to) {
   final runs = <(int, int)>[];
   final byLength = <int, List<int>>{};
-  var i = 0;
-  while (i < text.length) {
-    if (text.codeUnitAt(i) != 0x60 /* ` */ ) {
+  var i = from;
+  while (i < to) {
+    final c = text.codeUnitAt(i);
+    if (c == 0x5c /* \ */) {
+      // An escape pair (e.g. `\``) is literal text; skip both characters.
+      i += 2;
+      continue;
+    }
+    if (c != 0x60 /* ` */ ) {
       i++;
       continue;
     }
     final start = i;
-    while (i < text.length && text.codeUnitAt(i) == 0x60) {
+    while (i < to && text.codeUnitAt(i) == 0x60) {
       i++;
     }
     final index = runs.length;
