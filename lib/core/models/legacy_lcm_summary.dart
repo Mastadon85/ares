@@ -39,6 +39,20 @@ abstract final class LegacyLcmSummary {
     return lines;
   }
 
+  /// Eligibility for a flagged preview's exact full-row read, NEVER a
+  /// classification decision. Only complete-frame validation can make a card.
+  static bool hasOpeningFrame(String body) {
+    final lines = body.replaceAll('\r\n', '\n').split('\n');
+    if (_isHeader(lines.first)) return true;
+    if (lines.first != _objective) return false;
+    final separator = lines.indexOf('---');
+    return separator > 0 &&
+        separator + 2 < lines.length &&
+        lines[separator - 1].isEmpty &&
+        lines[separator + 1].isEmpty &&
+        _isHeader(lines[separator + 2]);
+  }
+
   static bool _isSeparator(List<String> lines, int index) =>
       index + 2 < lines.length &&
       lines[index].isEmpty &&

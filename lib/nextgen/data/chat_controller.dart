@@ -243,6 +243,8 @@ List<Map<String, dynamic>> ngFromFirstTurn(List<Map<String, dynamic>> page) {
 
 sealed class NgItem {
   final String key;
+  Map<String, dynamic>? _sourceRow;
+  bool _fullRowAdmitted = false;
   NgItem(this.key);
 }
 
@@ -1698,6 +1700,16 @@ class NgChatController extends ChangeNotifier
       }
       // A preview cut inside an LCM summary envelope can only be classified
       // from the exact full row; a prefix alone never decides it.
+      if (!_ownsLcmPreview(item, id) ||
+          !ngFullRowMatches(
+            res,
+            sessionId: id,
+            rowId: rowId,
+            roles: const {'user'},
+          )) {
+        item.loadingFull = false;
+        return false;
+      }
       if (_reclassifyFullRow(item, res, id, rowId, const {'user'})) {
         return true;
       }
@@ -1744,6 +1756,16 @@ class NgChatController extends ChangeNotifier
             ? ngL.ng_h1tt_full_message_failed
             : null;
         _changed();
+        return false;
+      }
+      if (!_ownsLcmPreview(item, id) ||
+          !ngFullRowMatches(
+            res,
+            sessionId: id,
+            rowId: rowId,
+            roles: const {'assistant', 'agent'},
+          )) {
+        item.loadingFull = false;
         return false;
       }
       final segment = item._truncatedSegment;
@@ -1795,19 +1817,39 @@ class NgChatController extends ChangeNotifier
     int rowId,
     Set<String> roles,
   ) {
-    if (!ngFullRowMatches(res, sessionId: sessionId, rowId: rowId, roles: roles)) {
+    if (!ngFullRowMatches(
+      res,
+      sessionId: sessionId,
+      rowId: rowId,
+      roles: roles,
+    )) {
       return false;
     }
-    final card = ngSystemItemFor(_key('s'), res.message);
+    // Original human/public/merged presentation is a veto even when an older
+    // full-row endpoint omits those fields in its response.
+    if (!item._fullRowAdmitted) return false;
+    final card = ngSystemItemFor(item.key, res.message);
     if (card == null) return false;
     final index = items.indexWhere((entry) => identical(entry, item));
     if (index < 0) return false;
-    card.time = (switch (item) {
-      NgUserItem() => item.time,
-      NgAssistantItem() => item.time,
-      _ => null,
-    }) ?? _time(res.message['timestamp']);
+    card.time =
+        (switch (item) {
+          NgUserItem() => item.time,
+          NgAssistantItem() => item.time,
+          _ => null,
+        }) ??
+        _time(res.message['timestamp']);
     items[index] = card;
+    final source = item._sourceRow;
+    final cacheKey = source == null ? null : _lcmPreviewKey(source);
+    if (cacheKey != null &&
+        card.kind == NgSystemKind.summary &&
+        card.body.length <= ngRowTextChars) {
+      _validatedLcmPreviews[cacheKey] = card;
+      if (_validatedLcmPreviews.length > 8) {
+        _validatedLcmPreviews.remove(_validatedLcmPreviews.keys.first);
+      }
+    }
     if (item is NgUserItem) {
       item.loadingFull = false;
       item.fullLoadError = null;
@@ -1817,6 +1859,124 @@ class NgChatController extends ChangeNotifier
     }
     _changed();
     return true;
+  }
+
+  (String, int, String, String, int?, int?)? _lcmPreviewKey(
+    Map<String, dynamic> row,
+  ) {
+    final session = storedId;
+    final id = row['id'] ?? row['row_id'];
+    final role = row['role'];
+    if (session == null ||
+        id is! int ||
+        id < 1 ||
+        (role != 'user' && role != 'assistant' && role != 'agent') ||
+        !BackgroundReport.admitsUnannotatedRecognition(row) ||
+        !(row['content_truncated'] == true ||
+            row['truncated'] == true ||
+            row['ng_content_truncated'] == true)) {
+      return null;
+    }
+    final body = _plain(row['content']);
+    if (!LegacyLcmSummary.hasOpeningFrame(body)) return null;
+    final bytes = row['content_bytes'];
+    final chars = row['content_chars'];
+    return (
+      session,
+      id,
+      role as String,
+      body,
+      bytes is num ? bytes.toInt() : null,
+      chars is num ? chars.toInt() : null,
+    );
+  }
+
+  bool _ownsLcmPreview(NgItem item, String session) =>
+      !_disposed &&
+      storedId == session &&
+      ConnectionMutationBarrier.isCurrent(gateway.connection.id, _imageEpoch) &&
+      items.any((entry) => identical(entry, item));
+
+  bool _singleLcmRow(NgItem item) => switch (item) {
+    NgUserItem() => item.truncated && !item.loadingFull,
+    NgAssistantItem() =>
+      item.truncated &&
+          !item.loadingFull &&
+          item.text == item._truncatedSegment &&
+          item.tools.isEmpty &&
+          item.reasoning.trim().isEmpty &&
+          (item._sourceRow?['id'] ?? item._sourceRow?['row_id']) ==
+              item.truncatedRowId,
+    _ => false,
+  };
+
+  void _lcmLoading(NgItem item, bool value) {
+    if (item is NgUserItem) item.loadingFull = value;
+    if (item is NgAssistantItem) item.loadingFull = value;
+  }
+
+  void _queueLcmPreviews(List<NgItem> page) {
+    var admitted = 0;
+    for (final item in page) {
+      if (admitted >= 2 || _lcmPreviewReads >= 2) break;
+      final source = item._sourceRow;
+      final key = source == null ? null : _lcmPreviewKey(source);
+      if (key == null ||
+          !_singleLcmRow(item) ||
+          !gateway.api.fullMessageSupported ||
+          _attemptedLcmPreviews.contains(key) ||
+          _validatedLcmPreviews.containsKey(key)) {
+        continue;
+      }
+      _attemptedLcmPreviews.add(key);
+      if (_attemptedLcmPreviews.length > 64) {
+        _attemptedLcmPreviews.remove(_attemptedLcmPreviews.first);
+      }
+      admitted++;
+      _lcmPreviewReads++;
+      // _itemsFrom is pure synchronous ingestion: wait until its caller has
+      // installed the new items before doing this optional validation.
+      scheduleMicrotask(() async {
+        var loading = false;
+        try {
+          if (!_ownsLcmPreview(item, key.$1) || !_singleLcmRow(item)) return;
+          _lcmLoading(item, true);
+          loading = true;
+          _changed();
+          final full = await gateway.api.getSessionMessage(key.$1, key.$2);
+          if (!_ownsLcmPreview(item, key.$1) ||
+              full == null ||
+              !ngFullRowMatches(
+                full,
+                sessionId: key.$1,
+                rowId: key.$2,
+                roles: {key.$3},
+              ) ||
+              _plain(full.message['content']).length > ngRowTextChars) {
+            return;
+          }
+          // Streaming or a later row must not turn an aggregate into a card.
+          if (item is NgAssistantItem &&
+              (item.text != item._truncatedSegment ||
+                  item.tools.isNotEmpty ||
+                  item.reasoning.trim().isNotEmpty)) {
+            return;
+          }
+          final card = ngSystemItemFor(item.key, full.message);
+          if (card?.kind == NgSystemKind.summary) {
+            _reclassifyFullRow(item, full, key.$1, key.$2, {key.$3});
+          }
+        } catch (_) {
+          // Optional validation never changes human text, draft, or error
+          // state on failure. Manual Show all remains available afterwards.
+        } finally {
+          if (loading) _lcmLoading(item, false);
+          _lcmPreviewReads--;
+          if (!_ownsLcmPreview(item, key.$1)) _attemptedLcmPreviews.remove(key);
+          if (!_disposed && loading) _changed();
+        }
+      });
+    }
   }
 
   Future<List<Map<String, dynamic>>> _fetchRows(
@@ -1989,6 +2149,10 @@ class NgChatController extends ChangeNotifier
   final List<StreamSubscription<dynamic>> _subs = [];
   int _seq = 0;
   bool _disposed = false;
+  final _validatedLcmPreviews =
+      <(String, int, String, String, int?, int?), NgSystemItem>{};
+  final _attemptedLcmPreviews = <(String, int, String, String, int?, int?)>{};
+  int _lcmPreviewReads = 0;
   bool get isDisposed => _disposed;
   bool _attaching = false;
   Completer<void>? _attachCompleter;
@@ -2416,11 +2580,20 @@ class NgChatController extends ChangeNotifier
   void debugApplyHistory(
     List<Map<String, dynamic>> messages, {
     int? pageLimit,
-  }) => _setRows(messages, pageLimit ?? messages.length + 1);
+    bool resolveLcmPreviews = false,
+  }) => _setRows(
+    messages,
+    pageLimit ?? messages.length + 1,
+    resolveLcmPreviews: resolveLcmPreviews,
+  );
 
   /// Shows [page] (the newest rows, asked for with [limit]) as the whole
   /// transcript.
-  void _setRows(List<Map<String, dynamic>> page, int limit) {
+  void _setRows(
+    List<Map<String, dynamic>> page,
+    int limit, {
+    bool resolveLcmPreviews = true,
+  }) {
     kanban.observeHistoryRows(page);
     final full = page.length >= limit;
     final rows = full ? ngFromFirstTurn(page) : page;
@@ -2434,7 +2607,7 @@ class NgChatController extends ChangeNotifier
       ..addAll(rows.map((r) => r['id']?.toString()));
     items
       ..clear()
-      ..addAll(_itemsFrom(rows));
+      ..addAll(_itemsFrom(rows, resolveLcmPreviews: resolveLcmPreviews));
   }
 
   int? _previousTimelineRowId(int anchorRowId) {
@@ -2614,7 +2787,10 @@ class NgChatController extends ChangeNotifier
     }
   }
 
-  List<NgItem> _itemsFrom(List<Map<String, dynamic>> messages) {
+  List<NgItem> _itemsFrom(
+    List<Map<String, dynamic>> messages, {
+    bool resolveLcmPreviews = true,
+  }) {
     _observeDelegationRows(messages);
     final items = <NgItem>[];
     NgAssistantItem? reply;
@@ -2626,6 +2802,13 @@ class NgChatController extends ChangeNotifier
       final metadata = m['display_metadata'];
       if (displayKind == 'hidden' ||
           (metadata is Map && metadata['model_only'] == true)) {
+        continue;
+      }
+      final cached = _validatedLcmPreviews[_lcmPreviewKey(m)];
+      if (cached != null) {
+        reply?.open = false;
+        reply = null;
+        items.add(cached);
         continue;
       }
       // Background results, delegated-task batches, model switches and
@@ -2714,24 +2897,35 @@ class NgChatController extends ChangeNotifier
         final rawChars = m['content_chars'];
         items.add(
           NgUserItem(
-            _key('u'),
-            body,
-            rowId: rowId,
-            submissionId: metadata is Map && metadata['submission_id'] is String
-                ? metadata['submission_id'] as String
-                : null,
-            time: _time(m['timestamp']),
-            steered: displayKind == 'steer',
-            files: files,
-            fileReferenceText: publicText,
-            truncated: isTruncated,
-            contentBytes: rawBytes is num ? rawBytes.toInt() : null,
-            contentChars: rawChars is num ? rawChars.toInt() : null,
-          ),
+              _key('u'),
+              body,
+              rowId: rowId,
+              submissionId:
+                  metadata is Map && metadata['submission_id'] is String
+                  ? metadata['submission_id'] as String
+                  : null,
+              time: _time(m['timestamp']),
+              steered: displayKind == 'steer',
+              files: files,
+              fileReferenceText: publicText,
+              truncated: isTruncated,
+              contentBytes: rawBytes is num ? rawBytes.toInt() : null,
+              contentChars: rawChars is num ? rawChars.toInt() : null,
+            )
+            .._sourceRow = isTruncated ? Map.unmodifiable(m) : null
+            .._fullRowAdmitted = BackgroundReport.admitsUnannotatedRecognition(
+              m,
+            ),
         );
-      } else if (role == 'assistant') {
+      } else if (role == 'assistant' || role == 'agent') {
         reply ??= () {
           final r = NgAssistantItem(_key('a'), open: false);
+          if (m['content_truncated'] == true ||
+              m['truncated'] == true ||
+              m['ng_content_truncated'] == true) {
+            r._sourceRow = Map.unmodifiable(m);
+          }
+          r._fullRowAdmitted = BackgroundReport.admitsUnannotatedRecognition(m);
           items.add(r);
           return r;
         }();
@@ -2812,6 +3006,7 @@ class NgChatController extends ChangeNotifier
         }
       }
     }
+    if (resolveLcmPreviews) _queueLcmPreviews(items);
     return items;
   }
 
@@ -6661,6 +6856,8 @@ class NgChatController extends ChangeNotifier
   @override
   void dispose() {
     _disposed = true;
+    _validatedLcmPreviews.clear();
+    _attemptedLcmPreviews.clear();
     for (final item in queued) {
       if (item.attachments.isNotEmpty) {
         unawaited(attachmentService.removeAll(item.attachments));
