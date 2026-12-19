@@ -2315,7 +2315,7 @@ class _NgChatViewState extends State<NgChatView>
       chat.enqueue(text);
       return;
     }
-    if (_drafts.isNotEmpty && !chat.running) {
+    if (_drafts.isNotEmpty) {
       // The whole draft against the limits, as Classic checks it before an
       // upload: a refused draft keeps its text and files.
       try {
@@ -2328,27 +2328,34 @@ class _NgChatViewState extends State<NgChatView>
         ngToast(context, error.message);
         return;
       }
-      _follow.startReply(_scroll);
-      await _sendComposerPrompt(text, withAttachments: true);
-      return;
+      if (!chat.running) {
+        _follow.startReply(_scroll);
+        await _sendComposerPrompt(text, withAttachments: true);
+        return;
+      }
     }
-    if (text.isEmpty) return;
+    if (text.isEmpty && _drafts.isEmpty) return;
     if (chat.running) {
       final source = chat;
       final writer = _draftWriter, revision = writer.revision;
       final stored = source.storedId;
-      final choice = await _busyChoice();
+      final rawText = _input.text;
+      final drafts = List<AttachmentDraft>.of(_drafts);
+      final choice = await _busyChoice(allowSteer: drafts.isEmpty);
       if (!mounted ||
           choice == null ||
           source != chat ||
           writer != _draftWriter ||
           writer.revision != revision ||
           stored != source.storedId ||
+          !listEquals(_drafts, drafts) ||
           !source.draftOwnerCurrent) {
         return;
       }
-      if (choice == 'queue' && source.gateway.sessionAuthority) {
-        if (stored == null || _drafts.isNotEmpty) {
+      if (choice == 'queue' &&
+          source.gateway.sessionAuthority &&
+          drafts.isEmpty) {
+        if (stored == null) {
           ngToast(context, l10n.ng_release_chat_gateway_queue_requirements);
           return;
         }
@@ -2356,15 +2363,25 @@ class _NgChatViewState extends State<NgChatView>
         return;
       }
       _input.clear();
+      if (drafts.isNotEmpty) setState(_drafts.clear);
+      final imageText = drafts.isNotEmpty ? rawText : null;
       switch (choice) {
         case 'steer':
           _follow.startReply(_scroll);
           await chat.steer(text);
         case 'queue':
-          chat.enqueue(text);
+          chat.enqueue(
+            text,
+            attachments: drafts,
+            composerImageText: imageText,
+          );
         case 'stop':
           _follow.startReply(_scroll);
-          await chat.stopAndSend(text);
+          await chat.stopAndSend(
+            text,
+            attachments: drafts,
+            composerImageText: imageText,
+          );
       }
       return;
     }
@@ -2921,6 +2938,24 @@ class _NgChatViewState extends State<NgChatView>
           ngToast(context, ngL.ng_slash_command_nothing_running);
         }
         return true;
+      case 'steer':
+        final arg = command.arg.trim();
+        if (!chat.running) {
+          ngToast(context, ngL.ng_slash_command_nothing_running);
+          return true;
+        }
+        if (chat.runtimeId == null) {
+          ngToast(context, ngL.ng_turn_not_known_yet);
+          return true;
+        }
+        if (arg.isEmpty) {
+          ngToast(context, ngL.ng_slash_command_failed('/steer <message>'));
+          return true;
+        }
+        _input.clear();
+        _follow.startReply(_scroll);
+        await chat.steer(arg);
+        return true;
       case 'retry':
         _input.clear();
         await _retry();
@@ -3103,6 +3138,12 @@ class _NgChatViewState extends State<NgChatView>
       if (prompt.trim().isEmpty) {
         throw StateError('/queue <prompt>');
       }
+      if (!owner.gateway.sessionAuthority) {
+        owner.enqueue(prompt);
+        _input.clear();
+        ngToast(context, ngL.ng_sends_it_when_the_turn_finishes);
+        return true;
+      }
       final workspace = owner.gateway.workspace;
       final pane = workspace.pane();
       try {
@@ -3161,7 +3202,7 @@ class _NgChatViewState extends State<NgChatView>
     );
   }
 
-  Future<String?> _busyChoice() {
+  Future<String?> _busyChoice({bool allowSteer = true}) {
     final c = NgColors.of(context);
     return showNgSheet<String>(
       context,
@@ -3176,12 +3217,13 @@ class _NgChatViewState extends State<NgChatView>
                 style: NgType.title.copyWith(color: c.text),
               ),
             ),
-            ListTile(
-              leading: const Icon(Icons.alt_route),
-              title: Text(ngL.ng_steer),
-              subtitle: Text(ngL.ng_adds_this_to_the_running_turn),
-              onTap: () => Navigator.pop(context, 'steer'),
-            ),
+            if (allowSteer)
+              ListTile(
+                leading: const Icon(Icons.alt_route),
+                title: Text(ngL.ng_steer),
+                subtitle: Text(ngL.ng_adds_this_to_the_running_turn),
+                onTap: () => Navigator.pop(context, 'steer'),
+              ),
             ListTile(
               leading: const Icon(Icons.queue),
               title: Text(ngL.ng_queue),
@@ -4515,6 +4557,13 @@ class _NgChatViewState extends State<NgChatView>
     );
   }
 
+  String _queuedRowLabel(NgQueued row) {
+    final base = row.display ?? row.text;
+    if (row.attachments.isEmpty) return base;
+    final names = row.attachments.map((a) => a.name).join(', ');
+    return base.isEmpty ? names : '$base · $names';
+  }
+
   Widget _queue(NgColors _) => ClientHeldQueueBar(
     count: chat.queued.length,
     parked: chat.localQueuePaused,
@@ -4522,7 +4571,7 @@ class _NgChatViewState extends State<NgChatView>
       for (final row in chat.queued)
         ClientHeldQueueRow(
           id: row.key,
-          text: row.display ?? row.text,
+          text: _queuedRowLabel(row),
           canEdit: row.display == null,
         ),
     ],
@@ -5363,7 +5412,8 @@ class _NgChatViewState extends State<NgChatView>
                   // Read at the key press: typing does not rebuild this row.
                   canSend: () =>
                       _input.text.trim().isNotEmpty ||
-                      (_drafts.isEmpty && chat.queued.isNotEmpty),
+                      _drafts.isNotEmpty ||
+                      chat.queued.isNotEmpty,
                   onNavigate: (event) =>
                       !chat.draftOwnerCurrent ||
                           !_draftWriter.isCurrent ||
@@ -5509,12 +5559,13 @@ class _NgChatViewState extends State<NgChatView>
                       valueListenable: _composerRevision,
                       builder: (context, _, _) {
                         final hasText = _input.text.trim().isNotEmpty;
+                        final hasDrafts = _drafts.isNotEmpty;
                         final canSend =
                             !_composerSending &&
                             !_listening &&
                             !_startingDictation &&
                             !_voiceComposer.starting &&
-                            (hasText || (_drafts.isNotEmpty && !chat.running));
+                            (hasText || hasDrafts);
                         return Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -5527,7 +5578,7 @@ class _NgChatViewState extends State<NgChatView>
                                 onInterrupt: _interruptLiveVoice,
                                 onStop: () => unawaited(_stopLiveVoice()),
                               ),
-                              if (hasText)
+                              if (hasText || hasDrafts)
                                 NgComposerSendButton(
                                   label: ngL.ng_send,
                                   onPressed: canSend ? _send : null,
@@ -5578,7 +5629,7 @@ class _NgChatViewState extends State<NgChatView>
                                         unawaited(_startVoiceConversation()),
                                   ),
                                 ),
-                              if (chat.running && !hasText)
+                              if (chat.running && !hasText && !hasDrafts)
                                 IconButton.filled(
                                   tooltip: ngL.ng_stop,
                                   style: IconButton.styleFrom(
