@@ -26,6 +26,7 @@ class _Gateway extends BotsReviewGateway {
   ];
   bool persistSend = true;
   bool refuseSend = false;
+  bool failState = false;
   String? acceptedId;
 
   @override
@@ -36,6 +37,11 @@ class _Gateway extends BotsReviewGateway {
     entered.update(method, (n) => n + 1, ifAbsent: () => 1);
     final hold = pending[method];
     if (hold != null) await hold.future;
+    if (method == 'groups.state' && failState) {
+      return {
+        'error': {'code': -32000, 'message': 'Status unavailable'},
+      };
+    }
     if (method == 'groups.log') {
       calls.add(BotsReviewCall(method, Map.of(params)));
       final since = params['since_seq'] as int? ?? 0;
@@ -104,6 +110,78 @@ Future<void> _send(WidgetTester tester) async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets(
+    'held room status does not block readable history or duplicate status',
+    (tester) async {
+      final gateway = _Gateway()..pending['groups.state'] = Completer<void>();
+      final owner = botsReviewOwner(gateway);
+      addTearDown(() {
+        gateway.release();
+        owner.close();
+      });
+      await tester.pumpWidget(_app(owner, gateway));
+      await botsStep(tester);
+      expect(find.text('Existing conversation'), findsOneWidget);
+      await _send(tester);
+      expect(gateway.entered['groups.send'], isNull);
+      await tester.pump(const Duration(seconds: 65));
+      await botsStep(tester);
+      expect(find.text('Existing conversation'), findsOneWidget);
+      expect(gateway.entered['groups.state'], 1);
+      expect(gateway.entered['groups.log'], greaterThanOrEqualTo(2));
+      gateway.release();
+      await botsStep(tester);
+      await _send(tester);
+      expect(gateway.entered['groups.send'], 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'failed initial room status keeps history and draft readable but send closed',
+    (tester) async {
+      final gateway = _Gateway()..failState = true;
+      final owner = botsReviewOwner(gateway);
+      addTearDown(owner.close);
+      await tester.pumpWidget(_app(owner, gateway));
+      await botsStep(tester);
+      expect(find.text('Existing conversation'), findsOneWidget);
+      await _send(tester);
+      expect(gateway.entered['groups.send'], isNull);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('room-message-input')))
+            .controller!
+            .text,
+        'Immediate accepted message',
+      );
+      gateway.failState = false;
+      await tester.pump(const Duration(seconds: 4));
+      await botsStep(tester);
+      await _send(tester);
+      expect(gateway.entered['groups.send'], 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'later failed status refresh keeps loaded history and closes send',
+    (tester) async {
+      final gateway = _Gateway();
+      final owner = botsReviewOwner(gateway);
+      addTearDown(owner.close);
+      await tester.pumpWidget(_app(owner, gateway));
+      await botsStep(tester);
+      gateway.failState = true;
+      await tester.pump(const Duration(seconds: 4));
+      await botsStep(tester);
+      expect(find.text('Existing conversation'), findsOneWidget);
+      await _send(tester);
+      expect(gateway.entered['groups.send'], isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('accepted messages stay distinct from identical older text', (
     tester,
   ) async {
@@ -162,8 +240,12 @@ void main() {
       await tester.pumpWidget(_app(owner, gateway));
       await botsStep(tester, 2);
       final old = gateway.pending.remove('groups.state')!;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump(const Duration(milliseconds: 350));
       await botsStep(tester);

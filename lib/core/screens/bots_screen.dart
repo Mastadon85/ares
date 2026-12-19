@@ -6076,6 +6076,8 @@ class _BotRoomScreenState extends State<BotRoomScreen>
   }
 
   Future<void>? _roomLoad;
+  Object? _roomStatusLoad;
+  Future<void>? _roomStatusResult;
   bool _roomLoadQueued = false;
   Object? _roomDetailsLoad;
   int _roomReadEpoch = 0;
@@ -6090,6 +6092,8 @@ class _BotRoomScreenState extends State<BotRoomScreen>
 
   void _invalidateRoomReads() {
     _invalidateRoomDetails();
+    _roomStatusLoad = null;
+    _roomStateVersion++;
     _roomLoad = null;
     _roomLoadQueued = false;
   }
@@ -6137,28 +6141,23 @@ class _BotRoomScreenState extends State<BotRoomScreen>
     final owner = widget.owner;
     final roomId = widget.room.roomId;
     final account = _account;
-    int? stateVersion;
+    int? readEpoch;
     bool current() =>
         mounted &&
         _appActive &&
         request == _conversationRequest &&
-        (stateVersion == null || stateVersion == _roomStateVersion) &&
+        (readEpoch == null || readEpoch == _roomReadEpoch) &&
         identical(owner, widget.owner) &&
         roomId == widget.room.roomId &&
         ConnectionMutationBarrier.isCurrent(widget.route.connectionId, account);
-    var observedState = false;
     final follow = _followConversation;
     try {
       final target = await _bound();
       if (!current() || !_owns(target)) return;
-      stateVersion = ++_roomStateVersion;
-      final state = await target.roomState(
-        widget.room.roomId,
-        includeDisbanded: widget.room.disbanded,
-      );
-      if (!current() || !_owns(target)) return;
-      observedState = true;
-      setState(() => _takeRoomObservation(state));
+      readEpoch = _roomReadEpoch;
+      // Status is an independent, single-flight observation. Readable history
+      // must not wait for retained-task/provenance scans or a status timeout.
+      _loadRoomStatus(target);
       final log = await readRoomConversation(
         read: (since, limit) =>
             target.roomLog(widget.room.roomId, sinceSeq: since, limit: limit),
@@ -6167,25 +6166,57 @@ class _BotRoomScreenState extends State<BotRoomScreen>
       );
       if (!current() || !_owns(target)) return;
       setState(() {
-        _context = state.context;
         _takeConversationLog(log);
         _loading = false;
         _error = null;
       });
       if (follow) _followLatest();
-      // Optional roster/capability/migration reads must never hold the spinner
-      // or the three-second conversation poll behind their socket timeouts.
-      _loadRoomDetails(target, state);
     } catch (e) {
       if (!current()) return;
       setState(() {
-        if (!observedState) _roomObservationFailed = true;
         _loading = false;
         _error = context.sharedL10n.ng_bots_room_load_failed(
           context.sharedL10n.ng_bots_room_unknown,
         );
       });
     }
+  }
+
+  void _loadRoomStatus(WorkspaceTarget target) {
+    if (_roomStatusLoad != null) return;
+    final token = _roomStatusLoad = Object();
+    final roomId = widget.room.roomId;
+    final version = ++_roomStateVersion;
+    bool current() =>
+        _owns(target) &&
+        _appActive &&
+        widget.room.roomId == roomId &&
+        version == _roomStateVersion &&
+        identical(_roomStatusLoad, token);
+    _roomStatusResult = () async {
+      try {
+        final state = await target.roomState(
+          roomId,
+          includeDisbanded: widget.room.disbanded,
+        );
+        if (!current()) return;
+        final changedAuthority =
+            _authorityOf(_room) != _authorityOf(state.room);
+        setState(() {
+          _takeRoomObservation(state);
+          _context = state.context;
+        });
+        _loadRoomDetails(target, state);
+        // Re-read an older transcript only when authority changes, not on
+        // every ordinary status completion.
+        if (changedAuthority) _roomRefresher?.notify();
+      } catch (_) {
+        if (!current()) return;
+        setState(() => _roomObservationFailed = true);
+      } finally {
+        if (identical(_roomStatusLoad, token)) _roomStatusLoad = null;
+      }
+    }();
   }
 
   void _loadRoomDetails(WorkspaceTarget target, RoomReadResult state) {
@@ -6660,6 +6691,7 @@ class _BotRoomScreenState extends State<BotRoomScreen>
   );
 
   bool get _sendCapabilityBlocked =>
+      !_roomObservationFresh ||
       _roomCapabilitiesPending ||
       (_caps != null && (!_caps!.driver || !_caps!.supports('groups.send')));
 
@@ -6667,11 +6699,17 @@ class _BotRoomScreenState extends State<BotRoomScreen>
     final target = _target;
     if (target == null || !_owns(target) || _sending) return;
     final joined = _roomLoad != null;
+    final joinedStatus = _roomStatusLoad != null;
     await _load(); // Read only. Absence from a log page never proves non-admission.
+    await _roomStatusResult;
     if (!_owns(target)) return;
     // A recheck must observe a physical read started after the gesture, not
     // merely join a response that was already in flight before it.
     if (joined) await _load();
+    if (joinedStatus && _owns(target)) {
+      _loadRoomStatus(target);
+      await _roomStatusResult;
+    }
     if (!_owns(target)) return;
     setState(() => _sendNeedsRecheck = false);
   }
