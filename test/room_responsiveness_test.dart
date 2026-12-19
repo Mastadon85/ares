@@ -111,6 +111,30 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets(
+    'new room revision does not discard readable history from the same authority',
+    (tester) async {
+      final gateway = _Gateway()
+        ..pending['groups.state'] = Completer<void>()
+        ..pending['groups.log'] = Completer<void>();
+      final owner = botsReviewOwner(gateway);
+      addTearDown(() {
+        gateway.release();
+        owner.close();
+      });
+      await tester.pumpWidget(_app(owner, gateway));
+      await botsStep(tester, 2);
+      gateway.rooms['room-ops']!['revision'] = 2;
+      gateway.pending.remove('groups.state')!.complete();
+      await botsStep(tester, 2);
+      gateway.pending.remove('groups.log')!.complete();
+      await botsStep(tester, 4);
+      expect(find.text('Existing conversation'), findsOneWidget);
+      expect(gateway.entered['groups.log'], 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'held room status does not block readable history or duplicate status',
     (tester) async {
       final gateway = _Gateway()..pending['groups.state'] = Completer<void>();

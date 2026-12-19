@@ -5379,6 +5379,9 @@ class _BotRoomScreenState extends State<BotRoomScreen>
     room.disbanded,
   );
 
+  Object _transcriptAuthorityOf(RoomSummary room) =>
+      (room.authorityGatewayId, room.authorityEpoch, room.disbanded);
+
   void _takeRoomObservation(RoomReadResult state) {
     if (_authorityOf(_room) != _authorityOf(state.room)) {
       _invalidateRoomDetails();
@@ -6093,6 +6096,7 @@ class _BotRoomScreenState extends State<BotRoomScreen>
   void _invalidateRoomReads() {
     _invalidateRoomDetails();
     _roomStatusLoad = null;
+    _roomStatusResult = null;
     _roomStateVersion++;
     _roomLoad = null;
     _roomLoadQueued = false;
@@ -6141,12 +6145,13 @@ class _BotRoomScreenState extends State<BotRoomScreen>
     final owner = widget.owner;
     final roomId = widget.room.roomId;
     final account = _account;
-    int? readEpoch;
+    Object? readAuthority;
     bool current() =>
         mounted &&
         _appActive &&
         request == _conversationRequest &&
-        (readEpoch == null || readEpoch == _roomReadEpoch) &&
+        (readAuthority == null ||
+            readAuthority == _transcriptAuthorityOf(_room)) &&
         identical(owner, widget.owner) &&
         roomId == widget.room.roomId &&
         ConnectionMutationBarrier.isCurrent(widget.route.connectionId, account);
@@ -6154,7 +6159,7 @@ class _BotRoomScreenState extends State<BotRoomScreen>
     try {
       final target = await _bound();
       if (!current() || !_owns(target)) return;
-      readEpoch = _roomReadEpoch;
+      readAuthority = _transcriptAuthorityOf(_room);
       // Status is an independent, single-flight observation. Readable history
       // must not wait for retained-task/provenance scans or a status timeout.
       _loadRoomStatus(target);
@@ -6201,7 +6206,7 @@ class _BotRoomScreenState extends State<BotRoomScreen>
         );
         if (!current()) return;
         final changedAuthority =
-            _authorityOf(_room) != _authorityOf(state.room);
+            _transcriptAuthorityOf(_room) != _transcriptAuthorityOf(state.room);
         setState(() {
           _takeRoomObservation(state);
           _context = state.context;
@@ -6701,6 +6706,10 @@ class _BotRoomScreenState extends State<BotRoomScreen>
     final joined = _roomLoad != null;
     final joinedStatus = _roomStatusLoad != null;
     await _load(); // Read only. Absence from a log page never proves non-admission.
+    if (!_owns(target)) return;
+    // Paging/layout may make the transcript load a no-op. Still request a
+    // current status rather than waiting on an invalidated lifecycle future.
+    _loadRoomStatus(target);
     await _roomStatusResult;
     if (!_owns(target)) return;
     // A recheck must observe a physical read started after the gesture, not
