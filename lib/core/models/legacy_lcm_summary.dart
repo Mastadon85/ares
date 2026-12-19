@@ -22,6 +22,23 @@ abstract final class LegacyLcmSummary {
     return match.group(1) == label;
   }
 
+  /// Footer lines may carry trailing whitespace; the original body is never
+  /// rewritten, only this recognition copy.
+  static bool _isFooter(String line) {
+    final trimmed = line.trimRight();
+    return trimmed.startsWith('[Expand for details: ') && trimmed.endsWith(']');
+  }
+
+  /// Normalised recognition lines without trailing blank lines, so a complete
+  /// envelope followed only by newlines (LF or CRLF) or spaces still matches.
+  static List<String> _recognitionLines(String body) {
+    final lines = body.replaceAll('\r\n', '\n').split('\n');
+    while (lines.length > 1 && lines.last.trim().isEmpty) {
+      lines.removeLast();
+    }
+    return lines;
+  }
+
   static bool _isSeparator(List<String> lines, int index) =>
       index + 2 < lines.length &&
       lines[index].isEmpty &&
@@ -56,7 +73,7 @@ abstract final class LegacyLcmSummary {
     var hasContent = false;
     for (index++; index < lines.length; index++) {
       final line = lines[index];
-      if (line.startsWith('[Expand for details: ') && line.endsWith(']')) {
+      if (_isFooter(line)) {
         if (!hasContent) return null;
         // If followed by another frame, keep scanning (multi-frame envelope).
         if (_isSeparator(lines, index + 1) &&
@@ -89,7 +106,7 @@ abstract final class LegacyLcmSummary {
         !body.startsWith('$_objective\r\n')) {
       return false;
     }
-    final lines = body.replaceAll('\r\n', '\n').split('\n');
+    final lines = _recognitionLines(body);
     var index = 0;
     if (lines.first == _objective) {
       // LCM may prepend the omitted user objective to its summary group. It is
@@ -105,7 +122,7 @@ abstract final class LegacyLcmSummary {
     var hasContent = false;
     for (index++; index < lines.length; index++) {
       final line = lines[index];
-      if (line.startsWith('[Expand for details: ') && line.endsWith(']')) {
+      if (_isFooter(line)) {
         if (!hasContent) return false;
         if (index == lines.length - 1) return true;
         // Stop at the complete frame: a real human tail must not be swallowed.
