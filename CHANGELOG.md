@@ -1,6 +1,9 @@
 ## [5.5.6] - 2026-12-20
 
-Prepared as `5.5.6+6067`; unpublished and awaiting physical-device testing and distribution gates.
+Prepared as `5.5.6+6068`; supersedes the privately delivered 60674 candidate. Unpublished and awaiting physical-device testing and distribution gates.
+
+- Room history no longer waits for room status; failed status keeps readable history visible and Send safely disabled.
+- Complete LCM summaries tolerate trailing blank lines; flagged truncated previews are validated against their exact full row before becoming collapsed Summary cards. Human text, public projections and merged follow-ups retain their identity.
 
 - **Responsive groups:** conversation history is displayed without waiting for optional roster, capability or migration details. Initial loads and periodic refreshes share one request flight, with one trailing refresh rather than superseding each other.
 - **Immediate sent-message feedback:** a matching positive group-send receipt displays the message immediately, even while history is slow or persistence is lagging. Canonical history replaces it by exact event ID; unknown or refused sends do not manufacture a delivered bubble or resend automatically.

@@ -157,17 +157,17 @@ Emulator captures of production-signed **4.0.0-rc.7** (version code 30432). Each
 
 ## Current release
 
-**5.5.6** (base build **6067**) is prepared for testing, not published.
+**5.5.6** (base build **6068**) is prepared for testing, not published.
 
 - **Responsive groups:** conversation history is displayed without waiting for optional roster, capability or migration details. Initial loads and periodic refreshes share one request flight, with one trailing refresh rather than superseding each other.
 - **Immediate sent-message feedback:** a matching positive group-send receipt displays the message immediately, even while history is slow or persistence is lagging. Canonical history replaces it by exact event ID; unknown or refused sends do not manufacture a delivered bubble or resend automatically.
 - **Custom models in both picker styles:** use the pencil control in the list search field or wheel header, select a configured provider and type the model ID. Blank entry and Cancel change nothing; selection uses the existing model-switch path.
 - **Also since 5.5.5:** group the chat list by project folder, use local `/steer` on busy sessions and queue attachments, and back up NextGen settings with live restoration.
 
-Reserved codes: remote splits `60671`/`60672`/`60673`, full-runtime ARM64
-**60674**, Play phone **60679**, Automotive `1000006067`, Apple build `6067`
+Reserved codes: remote splits `60681`/`60682`/`60683`, full-runtime ARM64
+**60684**, Play phone **60689**, Automotive `1000006068`, Apple build `6068`
 and Windows `5.5.6.0`. These exceed the 5.5.5 channel family. Never ship an
-unsplit APK with installed code `6067`.
+unsplit APK with installed code `6068`.
 See [5.5.6 release notes](docs/releases/5.5.6.md).
 
 Preparation is not publication. Use the stores above or the

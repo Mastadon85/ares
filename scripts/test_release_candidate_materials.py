@@ -77,7 +77,7 @@ class ReleaseCandidateMaterialsTest(unittest.TestCase):
 
     def test_stable_readme_targets_and_full_scope_notes(self):
         self.assertEqual(self.version, "5.5.6")
-        self.assertEqual(self.base, 6067)
+        self.assertEqual(self.base, 6068)
         readme = (ROOT / "README.md").read_text()
         self.assertIn("Hermes Android", readme)
         self.assertIn("base build", readme)

@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
-    '5.5.6 has the exact identity and upgrades 5.5.5 (6067 above the 6066 channel family) and every split',
+    '5.5.6 has the exact identity and upgrades 5.5.5 (6068 above the 6067 private candidate and 6066 stable channel family) and every split',
     () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
       final match = RegExp(
@@ -15,7 +15,7 @@ void main() {
       expect(match, isNotNull);
       expect(match!.group(1), '5.5.6');
       final baseCode = int.parse(match.group(2)!);
-      expect(baseCode, 6067);
+      expect(baseCode, 6068);
       expect(baseCode, greaterThan(6066));
       // Published 5.5.5 used base 6066. Exceed every split, full-runtime
       // candidate 60664 and reserved Play phone code 60669.
@@ -23,9 +23,9 @@ void main() {
       final fullCandidateCode = baseCode * 10 + 4;
       final playBundleCode = baseCode * 10 + 9;
       final automotiveBundleCode = baseCode + 1000000000;
-      expect(fullCandidateCode, 60674);
-      expect(playBundleCode, 60679);
-      expect(automotiveBundleCode, 1000006067);
+      expect(fullCandidateCode, 60684);
+      expect(playBundleCode, 60689);
+      expect(automotiveBundleCode, 1000006068);
       expect(fullCandidateCode, greaterThan(deliveredFloor));
       expect(playBundleCode, greaterThan(fullCandidateCode));
       expect(automotiveBundleCode, greaterThan(1000006066));
@@ -36,7 +36,7 @@ void main() {
         [
           for (final abiCode in [1, 2, 3]) baseCode * 10 + abiCode,
         ],
-        [60671, 60672, 60673],
+        [60681, 60682, 60683],
       );
     },
   );
@@ -61,7 +61,7 @@ void main() {
     );
     expect(gradle, contains('variant.versionCode * 10 + abiVersionCode'));
     expect(releaseWorkflow, contains("MINIMUM_INSTALLED_VERSION_CODE: '2127'"));
-    expect(releaseWorkflow, contains("REQUIRED_BASE_VERSION_CODE: '6067'"));
+    expect(releaseWorkflow, contains("REQUIRED_BASE_VERSION_CODE: '6068'"));
     expect(releaseWorkflow, contains("ARM64_ABI_CODE: '2'"));
     expect(
       releaseWorkflow,
@@ -86,10 +86,10 @@ void main() {
     );
     expect(releaseWorkflow, contains('if certs != {expected_cert}:'));
     expect(qualityWorkflow, contains("MINIMUM_INSTALLED_VERSION_CODE: '2127'"));
-    expect(qualityWorkflow, contains("REQUIRED_BASE_VERSION_CODE: '6067'"));
+    expect(qualityWorkflow, contains("REQUIRED_BASE_VERSION_CODE: '6068'"));
     expect(qualityWorkflow, contains('scripts.test_verify_release_apks'));
     expect(releaseWorkflow, contains('scripts.test_verify_play_bundle'));
-    expect(releaseWorkflow, contains('--build-number=60679'));
+    expect(releaseWorkflow, contains('--build-number=60689'));
     expect(
       releaseWorkflow,
       contains('flutter build appbundle --release --no-pub'),
@@ -127,19 +127,19 @@ void main() {
     'Store notes cover base, splits, full ARM64, Play, Automotive and store rules',
     () {
       const directory = 'fastlane/metadata/android/en-US/changelogs';
-      final notesBytes = File('$directory/6067.txt').readAsBytesSync();
+      final notesBytes = File('$directory/6068.txt').readAsBytesSync();
       final notes = utf8.decode(notesBytes);
       expect(notes.trim(), isNotEmpty);
       expect(notes.runes.length, lessThanOrEqualTo(500));
       expect(notesBytes.length, lessThanOrEqualTo(500));
       expect(notes, isNot(contains('256')));
       for (final derivedCode in [
-        60671,
-        60672,
-        60673,
-        60674,
-        60679,
-        1000006067,
+        60681,
+        60682,
+        60683,
+        60684,
+        60689,
+        1000006068,
       ]) {
         expect(
           File('$directory/$derivedCode.txt').readAsBytesSync(),
