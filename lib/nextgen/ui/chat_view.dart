@@ -4187,6 +4187,16 @@ class _NgChatViewState extends State<NgChatView>
         child: _composer(c, state),
       ),
     );
+    final request = chat.request;
+    final inputPanel =
+        request != null && request.kind != NgRequestKind.setupBeat
+        ? _InputPanel(
+            chat: chat,
+            request: request,
+            available: available,
+            clarifyImagePicker: widget.clarifyImagePicker,
+          )
+        : null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -4258,14 +4268,10 @@ class _NgChatViewState extends State<NgChatView>
             onAnswer: (result) async =>
                 chat.sendSetupBeat(card.requestId, result),
           ),
-        if (chat.request != null &&
-            chat.request!.kind != NgRequestKind.setupBeat)
-          _InputPanel(
-            chat: chat,
-            request: chat.request!,
-            available: available,
-            clarifyImagePicker: widget.clarifyImagePicker,
-          )
+        if (inputPanel != null)
+          // Notices and the dock also consume this bounded strip. Let the
+          // question scroll within what remains, keeping its actions on-screen.
+          if (bounded) Flexible(child: inputPanel) else inputPanel
         else if (bounded)
           Flexible(child: composer)
         else
