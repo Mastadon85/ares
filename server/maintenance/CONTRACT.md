@@ -1,15 +1,21 @@
 # SSH maintenance contract
 
-## Scheduling-successor preparation — NOT a release receipt
+## Scheduling-successor client integration — HOLD, NOT a release receipt
 
-This section supersedes the historical predecessor-only descriptions below.
-`runner.py` and `build_candidate.py` contain successor compatibility machinery;
-**the shipping embedded runner, source manifest, candidate receipt, Dart pins
-and version are deliberately unchanged**. `TARGET`/`SOURCE` still name
-`3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e`. No scheduling fix is packaged by
-this change. An already activated 3a0 chain refuses `already_at_reviewed_target`
-until the parent pins and reviews the actual next Core target. Neither the
-provisional `194b7d88e39` nor any arbitrary ref is accepted as a final target.
+This section supersedes the historical descriptions below. The owned branch
+contains provisional candidate artifacts for `c475800e95ceb08e0095ba069cd08f1ada13bb96`
+(payload `b47ddbf5c396745a58ce307294b1a011c501060ada1894d6eb9782d39117225a`).
+**c475 is NOT an approved final scheduler target.** Independent review found
+concurrency/recovery concerns; parent assigned a Core follow-up. Do not install,
+ship, sign, publish, or claim update readiness from this branch.
+
+The generated c475 candidate/Dart embedding is retained as provisional evidence,
+not regenerated after the hold. Source `runner.py` now additionally binds the
+predecessor action UUID into the digest; the retained embedded runner predates
+that final client-binding requirement. The two committed-artifact parity tests
+remain hard failures until the parent's corrected Core SHA is reviewed and ALL
+payload/runner/source-manifest/receipt/Dart pins are regenerated together.
+The old frozen app worktree and its prior receipts were not overwritten.
 
 ### Two bounded predecessor routes
 
@@ -74,36 +80,52 @@ No lifecycle process-code-SHA check was relaxed: Git HEAD remains 750.
   native proofs are not receipts for this code. The two committed-artifact
   parity tests intentionally remain release-blocking until regeneration; do
   not weaken/remove those assertions to make an intermediate checkout green.
-- **Client route handling is also required:** `MaintenanceReceipt.parse` in
-  `lib/core/services/server_maintenance.dart` currently defaults `expectedBase`
-  to fixed 564 (`maintenanceBase`) and checks rollback/Voice restore sources
-  against it. Route-2 receipts correctly name 3a0, so pin regeneration alone is
-  insufficient. The parent must bind a reviewed, authenticated predecessor to
-  the action/ledger and regress both routes; never trust an arbitrary server
-  `file_baseline_source` string. No client file is changed in this server lane.
-- The new tests use real immutable predecessor payloads, Git preimages,
-  receipts and locks, but **explicit lifecycle doubles** and a synthetic
-  in-memory next payload. Queue/Voice tests exercise state-machine semantics,
-  not execution of a final packaged scheduler runner. They are not native
-  service/SSH install proof or validation of the upcoming Core scheduler.
+- **Client predecessor authority is implemented:** before a new action's
+  mutation, authenticated read-only `inspect` selects only the literal approved
+  source/payload pairs, canonical v4 prior action and 64-hex binding digest.
+  Explicit Voice/queue consent retains that inspected binding; ordinary stage
+  obtains its own read-only inspection. The server checks the expected binding
+  before a stop, queue write or action creation. The digest includes UID/home,
+  Core device/inode, supervisor, target source/payload, predecessor source/payload
+  and prior action UUID. It cannot be substituted using `active_source`.
+- The selected predecessor and digest are durably recorded/read back BEFORE
+  mutation dispatch, carried through lost replies, reopen, receipt recovery,
+  rollback, Voice and renewal. Continuations never reselect it. Old ledgers
+  without selection retain the fixed 564 base default, not 3a0; invalid selection
+  or a successor base without selection refuses. Selected Home/account/SSH
+  fences remain unchanged. SSH accepts only a typed operation/action and an
+  optional 64-hex expected binding digest, never an arbitrary ref/command.
+- The tests use real pinned predecessor payloads, Git preimages, receipts and
+  locks, but **explicit lifecycle doubles**. The frozen 3a0 test manifest is
+  digest-checked and activated in a disposable fixture; c475 is only a provisional
+  qualification payload. These are not native service/SSH install proofs or
+  validation of the Core scheduler's concurrency implementation.
 - No live install, restart, bootstrap, service/Voice stop, model call or send
   was performed. Source preparation alone is not update readiness.
 
-### Validation of this preparation source
+### Validation of this integration source
 
-- Focused successor suite: **20 passed**, no skips.
-- Full original worktree discovery: **163 tests; 160 passed, 1 skipped,
-  2 failed**. The only failures are the preserved embedded-artifact parity
-  assertions in `test_runner` and `test_queue`, as expected while final
-  embedding is intentionally withheld. They remain hard publication gates.
-- A disposable copy with the new runner regenerated against the **unchanged
-  old 3a0 payload** passed the full discovery: **162 passed, 1 skipped**.
-  Its generated runner digest was
-  `6e6e0361e01e4dfdfea74fcae8505cc0057b6748e3984508e74fa0c0f2fff640`;
-  this is ONLY an offline parity-test artifact, not a release pin or final
-  scheduler package. The copied tree and generated candidate were removed.
-- Logs: `release-5.5.6/logs/maintenance-successor-{focused,all,disposable-parity}.log`
-  under `ares-dist`. No previous receipt or proof file was overwritten.
+- Offline Flutter dependency resolution and formatting completed. Fresh
+  `flutter analyze --no-pub --fatal-infos`: no issues.
+- Eight focused Flutter files (controller, receipt, ledger, queue, Voice, UX,
+  screenshots and opt-in SSH): **87 passed, 1 skipped**. Real SSH remains opt-in;
+  no native service/install proof is claimed. Final terminal JSON and exact
+  completion counts are retained under `maintenance-finalization-flutter.jsonl`.
+- Full Python discovery: **165 tests; 162 passed, 1 skipped, 2 failed**. Both
+  failures are the unchanged hard committed-embedded parity assertions in
+  `test_runner` and `test_queue`, because final regeneration is ON HOLD.
+  All other source-runner tests, including both predecessors, actual-byte
+  rollback, approved 3a0 renewal, Voice/queue and pre-mutation binding guards,
+  passed. This is NOT a green full release gate.
+- Logs: `release-5.5.6/logs/maintenance-finalization*` under `ares-dist`.
+  The earlier `maintenance-successor*` receipts belong to the first preparation
+  commit only, not this code. No old 60674 dist receipt was overwritten.
+
+Parent continuation: review the corrected Core source, recompute the entire
+literal `564..newSHA` runtime allowlist, update only TARGET/SOURCE/expected new
+payload, and regenerate all embedded bytes and pins twice. Preserve fixed
+564 and 3a0 predecessor pins. Then require full Python committed parity,
+Flutter analysis/focused tests and parent release gates before any install.
 
 Run with the external interpreter and explicit task scratch directory:
 

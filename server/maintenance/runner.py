@@ -36,7 +36,7 @@ BASE = CHECKOUT_BASE
 FILE_BASELINE_SOURCE = "564bda68b45727d59f9aff3aab05787b59f43994"
 PRIOR_SOURCE = FILE_BASELINE_SOURCE
 PRIOR_PAYLOAD_SHA256 = "9133acad2d22a08d6eb438c6b4e4ce87fdc3e5d3548d9c1cffb70054791b0a1c"
-SOURCE = "3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e"
+SOURCE = "c475800e95ceb08e0095ba069cd08f1ada13bb96"
 # Immutable previous schema-2 release, NOT a selectable target/ref.
 APPROVED_SUCCESSOR_SOURCE = "3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e"
 APPROVED_SUCCESSOR_PAYLOAD_SHA256 = "d01c7c5307036725aed8947320c50a1080a9d6a757b25403d2cd93b6a5ba4fd5"
@@ -64,6 +64,12 @@ PRIOR_ALLOWED = frozenset(
 )
 DELTA_ALLOWED = frozenset(
     (
+        "gateway/hosted_room_policy_checkpoint.py",
+        "persistence/gateway/hosted_rooms.py",
+        "persistence/sqlite/gateway/hosted_room_driver.py",
+        "persistence/sqlite/gateway/hosted_room_policy.py",
+        "persistence/sqlite/gateway/hosted_rooms.py",
+        "tui_gateway/hosted_room_router_call.py",
         "gateway/hosted_room_context.py",
         "gateway/hosted_room_kanban_workers.py",
         "gateway/hosted_room_observation.py",
@@ -464,6 +470,8 @@ class Maintenance:
         self.prior_payload = PRIOR_PAYLOAD_SHA256
         self.entries = {name: dict(entry) for name, entry in release["files"].items()}
         self.baseline_status = {}
+        self.expected_binding_digest = None
+        self._last_binding = None
         self.store = self.home / ".ares-maintenance"
         self.queue_dir = self.store / "queue"
         self.queue_path = self.queue_dir / "queue.json"
@@ -758,6 +766,7 @@ class Maintenance:
                 )
                 observed[rel_path] = status_xy
         require(observed == self.baseline_status, "target_conflict")
+        self._check_expected_binding(host)
         self.hashes("old")
         return prior_action
 
@@ -809,7 +818,7 @@ class Maintenance:
 
     def binding(self, host):
         st = owned(self.core, directory=True)
-        return {
+        value = {
             "uid": os.getuid(),
             "core": str(self.core),
             "home": str(self.home),
@@ -823,7 +832,24 @@ class Maintenance:
             "file_baseline_source": self.file_baseline_source,
             "prior_source": self.file_baseline_source,
             "prior_payload": self.prior_payload,
+            "prior_action": self._selected_predecessor[2] if self._selected_predecessor else None,
         }
+        self._last_binding = value
+        return value
+
+    def _check_expected_binding(self, host):
+        if self.expected_binding_digest is not None:
+            require(digest(canonical(self.binding(host))) == self.expected_binding_digest,
+                    "binding_changed")
+
+    def _public_receipt(self, value):
+        if self._selected_predecessor is None or self._last_binding is None:
+            return value
+        source, payload_sha, tip = self._selected_predecessor
+        return {**value, "file_baseline_source": source,
+                "prior_source": source, "prior_payload": payload_sha,
+                "prior_action": tip,
+                "binding_digest": digest(canonical(value.get("binding", self._last_binding)))}
 
     @contextlib.contextmanager
     def stopped_lock(self, host):
@@ -1000,7 +1026,10 @@ class Maintenance:
             "op_mod": op_mod,
         }
 
-    def run(self, operation, action):
+    def run(self, operation, action, *, expected_binding_digest=None):
+        require(expected_binding_digest is None or _is_hex64(expected_binding_digest),
+                "invalid_binding_digest")
+        self.expected_binding_digest = expected_binding_digest
         require(
             operation in OPERATIONS and _is_canonical_uuid(action),
             "invalid_action",
@@ -1050,6 +1079,9 @@ class Maintenance:
                         "file_baseline_source", self.file_baseline_source
                     ),
                     "prior_action": matching_queue.get("prior_action"),
+                    "prior_source": matching_queue.get("binding", {}).get("prior_source"),
+                    "prior_payload": matching_queue.get("binding", {}).get("prior_payload"),
+                    "binding": matching_queue.get("binding"),
                     "reason": matching_queue.get("outcome_reason")
                     or matching_queue.get("last_waiting_reason"),
                     "queue": _queue_public_summary(matching_queue),
@@ -1132,7 +1164,7 @@ class Maintenance:
                 out["queue"] = _queue_public_summary(
                     queue_rec, linked_receipt=linked_rec
                 )
-            return out
+            return self._public_receipt(out)
         if not self.store.exists() and not self.store.is_symlink():
             require(
                 False,
@@ -1158,7 +1190,7 @@ class Maintenance:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise Refused("maintenance_busy") from None
-            return self._run(operation, action)
+            return self._public_receipt(self._run(operation, action))
         finally:
             os.close(fd)
 
@@ -1176,6 +1208,7 @@ class Maintenance:
                 require(current["binding"].get("supervisor") == host.identity(),
                         "binding_changed")
             self.verify_prior_receipt(host, current_action=action)
+            self._check_expected_binding(host)
         binding = self.binding(host)
         if operation in ("queueWhenIdle", "queueWhenIdleWithVoice"):
             require(
@@ -2374,10 +2407,12 @@ def main():
             result = engine.run_queue_tick(
                 action, scheduled=True, runner_path=Path(script)
             )
-        elif len(args) == 2:
-            operation, action = args
+        elif len(args) in (2, 3):
+            operation, action = args[:2]
+            expected = args[2] if len(args) == 3 else None
+            require(expected is None or _is_hex64(expected), "invalid_binding_digest")
             engine = Maintenance(Path.home() / ".hermes", payload())
-            result = engine.run(operation, action)
+            result = engine.run(operation, action, expected_binding_digest=expected)
         else:
             raise Refused("invalid_action")
     except Exception as error:

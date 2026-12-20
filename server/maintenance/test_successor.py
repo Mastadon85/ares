@@ -1,9 +1,8 @@
 """Disposable successor compatibility tests, NOT a final Core or native proof.
 
-A synthetic in-memory next payload exercises route-dependent preimages. The
-approved predecessor is the REAL pinned 3a0 payload, activated by the actual
-maintenance state machine with an explicit lifecycle double. No donor pin or
-shipping artifact is changed; no synthetic payload is published or retained.
+The real digest-pinned 3a0 fixture is activated by the state machine with an
+explicit lifecycle double. The next payload is the provisional qualification
+target, not approval of its scheduler implementation or permission to install.
 """
 import base64
 import copy
@@ -38,27 +37,29 @@ class SuccessorCompatibilityTest(unittest.TestCase):
             self.fixture.prior_action, supervisor_identity=self.host.identity()
         )
         self.fixture.prior_snapshot = self.fixture._snapshot_tree(self.fixture.prior_dir)
-        self.fixture.engine = self.r.Maintenance(
-            self.home, self.fixture.release, lambda *_: self.host
-        )
+        import pathlib
+        import zlib
+        self.previous = json.loads(zlib.decompress(
+            (pathlib.Path(__file__).parent / 'testdata' / 'approved-3a0-manifest.json.zlib').read_bytes()
+        ))
         self.child = str(uuid.uuid4())
-        for op in ("stage", "apply", "activate"):
-            self.fixture.engine.run(op, self.child)
+        with patch.object(self.r, 'SOURCE', self.r.APPROVED_SUCCESSOR_SOURCE), patch.object(
+            self.r, 'PAYLOAD_SHA256', self.r.APPROVED_SUCCESSOR_PAYLOAD_SHA256
+        ):
+            self.fixture.engine = self.r.Maintenance(
+                self.home, self.previous, lambda *_: self.host
+            )
+            for op in ("stage", "apply", "activate"):
+                self.fixture.engine.run(op, self.child)
         self.previous_dir = self.home / ".ares-maintenance" / self.child
         self.previous_snapshot = self.fixture._snapshot_tree(self.previous_dir)
-        self.previous = copy.deepcopy(self.fixture.release)
         self.assertEqual(self.r.digest(self.r.canonical(self.previous)),
                          self.r.APPROVED_SUCCESSOR_PAYLOAD_SHA256)
         self.previous_bytes = {
             name: (self.core / name).read_bytes() for name in self.r.ALLOWED
         }
-        self.next_release = copy.deepcopy(self.previous)
-        self.next_release["source"] = "f" * 40  # synthetic fixture identity only
-        name = "gateway/hosted_room_kanban_workers.py"
-        entry = self.next_release["files"][name]
-        data = base64.b64decode(entry["bytes"]) + b"\n# disposable successor fixture\n"
-        entry.update(bytes=base64.b64encode(data).decode(), new=self.r.digest(data))
-        self.name = name
+        self.next_release = copy.deepcopy(self.fixture.release)
+        self.name = "gateway/hosted_room_kanban_workers.py"
         self.patches = [
             patch.object(self.r, "SOURCE", self.next_release["source"]),
             patch.object(self.r, "PAYLOAD_SHA256", self.r.digest(self.r.canonical(self.next_release))),
@@ -87,6 +88,25 @@ class SuccessorCompatibilityTest(unittest.TestCase):
         self.assertEqual(self.previous_bytes,
                          {name: (self.core / name).read_bytes() for name in self.r.ALLOWED})
 
+    def test_inspected_binding_required_before_any_stop_or_action_write(self):
+        self.engine.baseline(self.host)
+        expected = self.r.digest(self.r.canonical(self.engine.binding(self.host)))
+        self.assertNotEqual(expected, '0' * 64)
+        with self.assertRaisesRegex(self.r.Refused, 'binding_changed'):
+            self.fresh_engine().run('stage', self.action, expected_binding_digest='0' * 64)
+        self.assertFalse((self.home / '.ares-maintenance' / self.action).exists())
+        self.assertEqual(self.host.stop_calls, 1)  # previous fixture activation only
+        result = self.fresh_engine().run('stage', self.action, expected_binding_digest=expected)
+        self.assertEqual(result['binding_digest'], expected)
+        self.assertEqual(result['binding']['prior_action'], self.child)
+
+    def test_approved_3a0_terminal_renewal_remains_readonly(self):
+        result = self.fresh_engine().run('renew', self.child)
+        self.assertEqual(result['state'], 'terminal_verified')
+        self.assertEqual(result['source'], self.r.APPROVED_SUCCESSOR_SOURCE)
+        self.assert_unchanged_core()
+        self.assertEqual(self.fixture._snapshot_tree(self.previous_dir), self.previous_snapshot)
+
     def test_completed_linked_schema2_selects_exact_preimages_and_binding(self):
         tip = self.engine.baseline(self.host)
         self.assertEqual(tip, self.child)
@@ -103,7 +123,8 @@ class SuccessorCompatibilityTest(unittest.TestCase):
             self.assertEqual(result["state"], state)
             self.assertEqual(result["file_baseline_source"], self.r.APPROVED_SUCCESSOR_SOURCE)
             self.assertEqual(result["prior_action"], self.child)
-        self.assertNotEqual((self.core / self.name).read_bytes(), self.previous_bytes[self.name])
+        changed = "tui_gateway/hosted_room_service.py"
+        self.assertNotEqual((self.core / changed).read_bytes(), self.previous_bytes[changed])
         self.fresh_engine().run("rollback", self.action)
         result = self.fresh_engine().run("activateRollback", self.action)
         self.assertEqual(result["active_source"], self.r.APPROVED_SUCCESSOR_SOURCE)

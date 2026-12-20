@@ -26,14 +26,13 @@ PRIOR_PAYLOAD_SHA256 = (
     "9133acad2d22a08d6eb438c6b4e4ce87fdc3e5d3548d9c1cffb70054791b0a1c"
 )
 PRIOR_TARGET_ANCESTOR = "7ea0a0119ba4102da3e38a081320c6c21e54ebab"
-# Reviewed streamed-attachment successor over 7ea0a011: preserves all 14 prior
-# worker-link files unchanged and adds 256 MiB disk-streamed kanban attachment
-# upload & completion artifact staging (25 MiB in-memory cap preserved), with
-# cancel-safe file handle ownership, bounded per-event parsing/flushes, and
-# full multipart completion checks in attachment_stream.py.
-TARGET = "3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e"
+# HOLD: provisional qualification target; independent scheduler review requires
+# a corrected Core SHA before final byte regeneration/publication. Cumulative
+# 24-path delta retains streamed attachments and adds request-scoped observation,
+# bounded policy persistence/intake and independent member observation.
+TARGET = "c475800e95ceb08e0095ba069cd08f1ada13bb96"
 EXPECTED_PAYLOAD_SHA256 = (
-    "d01c7c5307036725aed8947320c50a1080a9d6a757b25403d2cd93b6a5ba4fd5"
+    "b47ddbf5c396745a58ce307294b1a011c501060ada1894d6eb9782d39117225a"
 )
 # Frozen accepted predecessor. Do not repin these when finalising TARGET or the
 # new payload digest: doing so would silently change which receipt chain is trusted.
@@ -66,6 +65,12 @@ PRIOR_PATHS = (
 )
 
 DELTA_PATHS = (
+    "gateway/hosted_room_policy_checkpoint.py",
+    "persistence/gateway/hosted_rooms.py",
+    "persistence/sqlite/gateway/hosted_room_driver.py",
+    "persistence/sqlite/gateway/hosted_room_policy.py",
+    "persistence/sqlite/gateway/hosted_rooms.py",
+    "tui_gateway/hosted_room_router_call.py",
     "gateway/hosted_room_context.py",
     "gateway/hosted_room_kanban_workers.py",
     "gateway/hosted_room_observation.py",

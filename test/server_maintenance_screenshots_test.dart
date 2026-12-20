@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'maintenance_fixture.dart';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -43,8 +44,9 @@ class _ShotChannel implements MaintenanceChannel {
     MaintenanceOperation operation,
     String action,
     List<int> runner,
-    void Function() check,
-  ) async {
+    void Function() check, {
+    String? expectedBindingDigest,
+  }) async {
     check();
     if (holdExecute case final held?) {
       await held.future;
@@ -57,6 +59,9 @@ class _ShotChannel implements MaintenanceChannel {
       'source': maintenanceSource,
       'payload': maintenancePayloadSha256,
       ...payload,
+      ...maintenanceProof(
+        binding: payload['binding_digest'] as String? ?? expectedBindingDigest,
+      ),
     });
   }
 
