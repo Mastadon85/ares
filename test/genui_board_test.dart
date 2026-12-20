@@ -531,4 +531,291 @@ void main() {
 
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('merges pie slices past 8 into a single Other slice without repeating colors', (tester) async {
+    Color swatchColor(int index) {
+      final swatch = tester.widget<Container>(
+        find.descendant(
+          of: find.byKey(ValueKey('genui_pie_legend_row_$index')),
+          matching: find.byType(Container),
+        ),
+      );
+      return (swatch.decoration as BoxDecoration).color!;
+    }
+
+    await tester.pumpWidget(_app(
+      id: 'ten-slices',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'pie',
+            'title': 'Ten categories',
+            'x': ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'],
+            'series': [
+              {'name': 'Count', 'data': [5, 30, 12, 25, 8, 2, 18, 1, 15, 10]},
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('genui_pie_legend_row_7')), findsOneWidget);
+    expect(find.byKey(const ValueKey('genui_pie_legend_row_8')), findsNothing);
+    final colors = [for (var i = 0; i < 8; i++) swatchColor(i)];
+    expect(colors.toSet(), hasLength(8));
+    expect(colors[7], const Color(0xFF9E9E9E));
+
+    final expectedTop = ['B', 'D', 'G', 'I', 'C', 'J', 'E'];
+    for (var i = 0; i < expectedTop.length; i++) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('genui_pie_legend_row_$i')),
+          matching: find.text(expectedTop[i]),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('genui_pie_legend_row_7')),
+        matching: find.text('Other'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('genui_pie_legend_row_7')),
+        matching: find.text('8'),
+      ),
+      findsOneWidget,
+    );
+    for (final merged in ['A', 'F', 'H']) {
+      expect(find.text(merged), findsNothing);
+    }
+
+    // When 'Other' already exists among 9+ slices, merge into one 'Other' row.
+    await tester.pumpWidget(_app(
+      id: 'nine-with-other',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'donut',
+            'title': 'Existing Other',
+            'x': ['Other', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'],
+            'series': [
+              {'name': 'Count', 'data': [50, 20, 18, 16, 14, 12, 10, 8, 6]},
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('genui_pie_legend_row_7')), findsOneWidget);
+    expect(find.byKey(const ValueKey('genui_pie_legend_row_8')), findsNothing);
+    expect(find.text('Other'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('genui_pie_legend_row_7')),
+        matching: find.text('56'),
+      ),
+      findsOneWidget,
+    );
+    final mergedColors = [for (var i = 0; i < 8; i++) swatchColor(i)];
+    expect(mergedColors.toSet(), hasLength(8));
+    expect(mergedColors[7], const Color(0xFF9E9E9E));
+    expect(find.text('H'), findsNothing);
+
+    // Exactly 8 slices remain unmerged with 8 unique colors.
+    final eightLabels = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'];
+    await tester.pumpWidget(_app(
+      id: 'eight-slices',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'pie',
+            'title': 'Eight categories',
+            'x': eightLabels,
+            'series': [
+              {'name': 'Count', 'data': [1, 2, 3, 4, 5, 6, 7, 8]},
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Other'), findsNothing);
+    for (final label in eightLabels) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect({for (var i = 0; i < 8; i++) swatchColor(i)}, hasLength(8));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('formats chart values beyond int64 without overflowing', (tester) async {
+    await tester.pumpWidget(_app(
+      id: 'huge-values',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'pie',
+            'title': 'Huge values',
+            'x': ['Alpha', 'Beta', 'Boundary'],
+            'series': [
+              {
+                'name': 'Total',
+                'data': [1e20, 1.5e20, 9223372036854775808.0],
+              },
+            ],
+            'unit': r'$',
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text(r'$1e+20'), findsOneWidget);
+    expect(find.text(r'$1.5e+20'), findsOneWidget);
+    expect(find.text(r'$9.22e+18'), findsOneWidget);
+    expect(find.textContaining('9223372036854775807'), findsNothing);
+    expect(find.textContaining('-9223372036854775808'), findsNothing);
+
+    await tester.pumpWidget(_app(
+      id: 'normal-values',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'pie',
+            'title': 'Normal values',
+            'x': ['Whole', 'Decimal', 'Large'],
+            'series': [
+              {'name': 'Total', 'data': [42, 42.5, 1000000]},
+            ],
+            'unit': r'$',
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text(r'$42'), findsOneWidget);
+    expect(find.text(r'$42.5'), findsOneWidget);
+    expect(find.text(r'$1000000'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('resets table sort state on board reload and preserves it on unrelated rebuilds', (tester) async {
+    List<String> firstColumnOrder() {
+      final table = tester.widget<DataTable>(find.byType(DataTable));
+      return [
+        for (final row in table.rows) (row.cells.first.child as Text).data!,
+      ];
+    }
+
+    Future<Map<String, dynamic>> loadBoardA(String _) async => {
+          'blocks': [
+            {
+              'type': 'table',
+              'title': 'Trips',
+              'columns': [
+                {'id': 'city', 'label': 'City'},
+                {'id': 'cost', 'label': 'Cost', 'kind': 'number'},
+              ],
+              'rows': [
+                ['Osaka', 150],
+                ['Tokyo', 30],
+                ['Kyoto', 75],
+              ],
+            },
+            {'type': 'mystery', 'title': 'Triggers fallback'},
+          ],
+        };
+
+    await tester.pumpWidget(_app(
+      id: 'board-a',
+      load: loadBoardA,
+      loadMarkdown: (_) async => 'Plain fallback',
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Cost'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<DataTable>(find.byType(DataTable)).sortColumnIndex, 1);
+    expect(firstColumnOrder(), ['Tokyo', 'Kyoto', 'Osaka']);
+
+    // Unrelated rebuild inside GenuiBoard preserves the active sort.
+    await tester.tap(find.text('Load plain-text fallback'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<DataTable>(find.byType(DataTable)).sortColumnIndex, 1);
+    expect(firstColumnOrder(), ['Tokyo', 'Kyoto', 'Osaka']);
+
+    // Reloading a different board with the same column count resets sort.
+    await tester.pumpWidget(_app(
+      id: 'board-b',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'table',
+            'title': 'Scores',
+            'columns': [
+              {'id': 'item', 'label': 'Item'},
+              {'id': 'score', 'label': 'Score', 'kind': 'number'},
+            ],
+            'rows': [
+              ['Z', 30],
+              ['A', 10],
+              ['M', 20],
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    final tableB = tester.widget<DataTable>(find.byType(DataTable));
+    expect(tableB.sortColumnIndex, isNull);
+    expect(tableB.sortAscending, isTrue);
+    expect(firstColumnOrder(), ['Z', 'A', 'M']);
+
+    // Reloading the same id with a new loadBoard returning identical schema also resets sort.
+    await tester.tap(find.text('Score'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<DataTable>(find.byType(DataTable)).sortColumnIndex, 1);
+    expect(firstColumnOrder(), ['A', 'M', 'Z']);
+
+    await tester.pumpWidget(_app(
+      id: 'board-b',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'table',
+            'title': 'Scores',
+            'columns': [
+              {'id': 'item', 'label': 'Item'},
+              {'id': 'score', 'label': 'Score', 'kind': 'number'},
+            ],
+            'rows': [
+              ['Z', 30],
+              ['A', 10],
+              ['M', 20],
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    final tableBReloaded = tester.widget<DataTable>(find.byType(DataTable));
+    expect(tableBReloaded.sortColumnIndex, isNull);
+    expect(tableBReloaded.sortAscending, isTrue);
+    expect(firstColumnOrder(), ['Z', 'A', 'M']);
+    expect(tester.takeException(), isNull);
+  });
 }

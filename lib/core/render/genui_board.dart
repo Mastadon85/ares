@@ -176,7 +176,12 @@ class _GenuiBoardState extends State<GenuiBoard> {
         if (snapshot.hasError || snapshot.data?['blocks'] is! List) {
           return const Text('Could not load board.');
         }
-        final renderer = _BoardRenderer(context, widget.markdown, widget.onIntent == null ? null : _send);
+        final renderer = _BoardRenderer(
+          context,
+          widget.markdown,
+          widget.onIntent == null ? null : _send,
+          boardGeneration: _generation,
+        );
         final board = snapshot.data!;
         final content = renderer.blocks(board['blocks'], 0);
         return Column(
@@ -204,16 +209,23 @@ class _GenuiBoardState extends State<GenuiBoard> {
 }
 
 class _BoardRenderer {
-  _BoardRenderer(this.context, this.markdown, this.send);
+  _BoardRenderer(
+    this.context,
+    this.markdown,
+    this.send, {
+    required this.boardGeneration,
+  });
 
   final BuildContext context;
   final Widget Function(String) markdown;
   final Future<void> Function(String)? send;
+  final int boardGeneration;
   static const int maxItems = 30;
   static const int maxDepth = 6;
   static const int maxText = 2000;
   int remaining = 200;
   int remainingTableCells = 1200;
+  int tableIndex = 0;
   bool hasUnsupported = false;
 
   String text(Object? value, [int limit = maxText]) {
@@ -389,20 +401,58 @@ class _BoardRenderer {
     if (rawData is! List) return fallback(raw);
 
     final count = math.min(math.min(rawX.length, rawData.length), maxItems);
-    final slices = <_PieSlice>[];
+    final entries = <({String label, double value})>[];
     var total = 0.0;
     for (var i = 0; i < count; i++) {
       final rawValue = rawData[i];
       if (rawValue is! num || !rawValue.isFinite || rawValue <= 0) continue;
       final label = text(rawX[i]);
       final value = rawValue.toDouble();
-      final color = label == 'Other'
-          ? _pieOtherColor
-          : _piePalette[slices.length % _piePalette.length];
-      slices.add(_PieSlice(label: label, value: value, color: color));
+      entries.add((label: label, value: value));
       total += value;
     }
-    if (slices.isEmpty || total <= 0) return fallback(raw);
+    if (entries.isEmpty || total <= 0) return fallback(raw);
+
+    final slices = <_PieSlice>[];
+    if (entries.length > _piePalette.length) {
+      final named = [
+        for (var i = 0; i < entries.length; i++)
+          if (entries[i].label != 'Other') (index: i, entry: entries[i]),
+      ]..sort((a, b) {
+          final cmp = b.entry.value.compareTo(a.entry.value);
+          return cmp != 0 ? cmp : a.index.compareTo(b.index);
+        });
+      final keepCount = _piePalette.length - 1;
+      var otherValue = 0.0;
+      for (final entry in entries) {
+        if (entry.label == 'Other') otherValue += entry.value;
+      }
+      for (var i = 0; i < named.length; i++) {
+        if (i < keepCount) {
+          slices.add(_PieSlice(
+            label: named[i].entry.label,
+            value: named[i].entry.value,
+            color: _piePalette[i],
+          ));
+        } else {
+          otherValue += named[i].entry.value;
+        }
+      }
+      if (otherValue > 0) {
+        slices.add(_PieSlice(
+          label: 'Other',
+          value: otherValue,
+          color: _pieOtherColor,
+        ));
+      }
+    } else {
+      for (final entry in entries) {
+        final color = entry.label == 'Other'
+            ? _pieOtherColor
+            : _piePalette[slices.length % _piePalette.length];
+        slices.add(_PieSlice(label: entry.label, value: entry.value, color: color));
+      }
+    }
 
     final rawTitle = first(raw, ['title']);
     final seriesName = first(firstSeries, ['name']);
@@ -477,6 +527,7 @@ class _BoardRenderer {
           ),
       ];
       return _SortableTable(
+        key: ValueKey('genui_table_${boardGeneration}_${tableIndex++}'),
         title: title,
         columns: parsedCols,
         rows: parsedRows,
@@ -805,7 +856,20 @@ class _PieChartPainter extends CustomPainter {
   }
 }
 
+const double _int64AbsBound = 9223372036854775808.0; // 2^63
+
 String _formatChartNumber(double value) {
+  if (!value.isFinite) return value.toString();
+  if (value.abs() >= _int64AbsBound) {
+    final exp = value.toStringAsExponential(2);
+    final eIndex = exp.indexOf('e');
+    var mantissa = exp.substring(0, eIndex);
+    while (mantissa.contains('.') &&
+        (mantissa.endsWith('0') || mantissa.endsWith('.'))) {
+      mantissa = mantissa.substring(0, mantissa.length - 1);
+    }
+    return '$mantissa${exp.substring(eIndex)}';
+  }
   if (value == value.truncateToDouble()) {
     return value.toInt().toString();
   }
@@ -978,6 +1042,7 @@ int _compareSortKeys(_CellSortKey a, _CellSortKey b, bool ascending) {
 
 class _SortableTable extends StatefulWidget {
   const _SortableTable({
+    super.key,
     required this.title,
     required this.columns,
     required this.rows,
@@ -993,6 +1058,18 @@ class _SortableTable extends StatefulWidget {
   State<_SortableTable> createState() => _SortableTableState();
 }
 
+bool _tableColumnsEqual(List<_TableColumn> a, List<_TableColumn> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].id != b[i].id ||
+        a[i].label != b[i].label ||
+        a[i].kind != b[i].kind) {
+      return false;
+    }
+  }
+  return true;
+}
+
 class _SortableTableState extends State<_SortableTable> {
   int? _sortColumnIndex;
   bool _sortAscending = true;
@@ -1000,8 +1077,8 @@ class _SortableTableState extends State<_SortableTable> {
   @override
   void didUpdateWidget(covariant _SortableTable oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_sortColumnIndex != null &&
-        _sortColumnIndex! >= widget.columns.length) {
+    if (oldWidget.title != widget.title ||
+        !_tableColumnsEqual(oldWidget.columns, widget.columns)) {
       _sortColumnIndex = null;
       _sortAscending = true;
     }
