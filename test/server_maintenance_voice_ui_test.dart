@@ -1,5 +1,6 @@
 // Typed UI + controller contract tests, NOT native OS / live 3-service proof.
 import 'dart:convert';
+import 'maintenance_fixture.dart';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
@@ -40,8 +41,9 @@ class _UiChannelDouble implements MaintenanceChannel {
     MaintenanceOperation operation,
     String action,
     List<int> runner,
-    void Function() check,
-  ) async {
+    void Function() check, {
+    String? expectedBindingDigest,
+  }) async {
     check();
     operations.add(operation);
     final payload = handler!(operation, action);
@@ -51,6 +53,9 @@ class _UiChannelDouble implements MaintenanceChannel {
       'source': maintenanceSource,
       'payload': maintenancePayloadSha256,
       ...payload,
+      ...maintenanceProof(
+        binding: payload['binding_digest'] as String? ?? expectedBindingDigest,
+      ),
     });
   }
 
@@ -179,7 +184,9 @@ void main() {
       expect(checkbox.value, isFalse);
 
       // Leaving checkbox unchecked runs normal 'stage', NOT 'stageWithVoice'.
-      channel.handler = (_, _) => {'state': 'staged', 'pid': 12345};
+      channel.handler = (op, _) => op == MaintenanceOperation.inspect
+          ? maintenanceInspection()
+          : {'state': 'staged', 'pid': 12345};
       await tapAndConfirm(tester, const Key('maintenance-stage'));
       expect(channel.operations.last, MaintenanceOperation.stage);
     },

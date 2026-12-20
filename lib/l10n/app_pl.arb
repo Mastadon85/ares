@@ -17134,6 +17134,9 @@
   "room_tasks_action_failed": "Nie udało się. Niczego nie zmieniono.",
   "whats_new_550_group_tasks": "Zadania grupy: stuknij przycisk zadań u góry czatu grupowego, aby zobaczyć każde zadanie i to, kto się nim zajmuje. Zablokowane zadania są oznaczone na czerwono i możesz od razu na nie odpowiedzieć oraz je odblokować. Możesz też przypisywać agentów lub zmieniać przypisanie.",
   "whats_new_551_tailscale": "Wbudowany Tailscale: jeśli pierwsze sprawdzenie serwera się nie powiedzie, Ares zachowuje miejsce tego urządzenia w Twoim tailnecie, więc ponowna próba nie wymaga już nowego klucza uwierzytelniającego. Połączenie działa też, gdy Ares jest w tle, a odrzucony klucz jest teraz wyraźnie zgłaszany.",
+  "whats_new_557_polish_history": "Dopracowanie czatu i historii: przyciski odpowiedzi Clarify pozostają widoczne na niskich ekranach, liczby tokenów mają separatory tysięcy, kopiowany tekst pomija znaczniki list, suwak historii jest zgrabniejszy bez banera wcześniejszej historii, a grupy narzędzi i karty podsumowań pozostają przejrzyste.",
+  "whats_new_557_assistant_launch": "Skrót asystenta cyfrowego: możesz ustawić Ares jako domyślną aplikację asystenta cyfrowego urządzenia, aby gest systemowy otwierał Ares. Otwiera tylko aplikację, bez automatycznego nasłuchiwania ani odczytywania ekranu.",
+  "whats_new_556_groups_models": "Czaty grupowe otwierają się bez czekania na opcjonalne szczegóły, a przyjęte wiadomości pojawiają się od razu. W obu selektorach można wpisać własny ID modelu. Także czaty według projektu, załączniki w kolejce i kopia ustawień.",
   "whats_new_555_reliability": "Wysyłaj wiadomości i od razu przygotowuj kolejny szkic, z bezpieczniejszym przywracaniem po odmowie. Dyskretniejsze raporty procesów, przyrostowe wyświetlanie czatu i mniej powtarzanych powiadomień; wcześniejsze funkcje pozostają.",
   "whats_new_554_commands": "Polecenia ze ukośnikiem: /discard rozwiązuje tury utracone podczas ponownego uruchomienia Hermes bez ponownego wysyłania, /queue używa współdzielonej kolejki serwera, a kolejne skróty edytora otwierają Clear, Retry, Compress, History, Export, Branch, Rewind i Checkpoints.",
   "@whats_new_554_commands": {
@@ -17240,5 +17243,10 @@
   "ng_fr_highlight_models": "Modele Nous Portal albo własny dostawca",
   "ng_fr_ssh_existing": "Hermes jest już na {host}. Ares niczego nie zmienił: zaloguj się danymi, których ten komputer już używa.",
   "ng_fr_err_existing_unreachable": "Hermes jest już na tym komputerze, ale ten telefon nie może się z nim połączyć. Ares nie zmienia istniejącego Hermesa: uruchom na nim samodzielnie hermes webapp --host 0.0.0.0 albo użyj karty Polecenie.",
-  "ng_no_project": "Brak projektu"
+  "ng_no_project": "Brak projektu",
+  "ng_custom_model": "Własny model",
+  "ng_custom_model_hint": "Użyj identyfikatora modelu, którego nie ma na liście.",
+  "ng_custom_model_provider": "Dostawca",
+  "ng_custom_model_id": "Identyfikator modelu",
+  "ng_custom_model_use": "Użyj modelu"
 }

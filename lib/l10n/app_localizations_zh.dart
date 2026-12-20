@@ -21918,6 +21918,18 @@ class AppLocalizationsZh extends AppLocalizations {
       '内置 Tailscale：如果首次检查服务器失败，Ares 会保留此设备在 tailnet 中的位置，因此重试不再需要新的身份验证密钥。Ares 在后台时连接也会保持，身份验证密钥被拒绝时会明确提示。';
 
   @override
+  String get whats_new_557_polish_history =>
+      '聊天与历史记录打磨：较矮屏幕上 Clarify 回复操作保持可见，Token 数量带千位分隔符，复制文本时自动跳过列表符号，历史进度条更紧凑并移除早期历史横幅，工具分组与摘要卡片也保持整洁。';
+
+  @override
+  String get whats_new_557_assistant_launch =>
+      '数字助手快捷入口：可将 Ares 设为设备的默认数字助手应用，通过系统助手手势直接打开 Ares。此入口仅用于打开应用，不会自动监听或读取屏幕内容。';
+
+  @override
+  String get whats_new_556_groups_models =>
+      '群聊无需等待可选详情即可打开，已接受的消息立即显示。两种模型选择器均可输入自定义模型 ID。还包括按项目分组的聊天、队列附件和设置备份。';
+
+  @override
   String get whats_new_555_reliability =>
       '发送消息后即可准备下一份草稿，拒绝后的恢复也更安全。进程报告更简洁，聊天采用增量渲染，重复通知更少；所有原有功能均予保留。';
 
@@ -22229,6 +22241,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ng_no_project => '无项目';
+
+  @override
+  String get ng_custom_model => '自定义模型';
+
+  @override
+  String get ng_custom_model_hint => '使用列表中未显示的模型 ID。';
+
+  @override
+  String get ng_custom_model_provider => '提供商';
+
+  @override
+  String get ng_custom_model_id => '模型 ID';
+
+  @override
+  String get ng_custom_model_use => '使用模型';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -44145,6 +44172,18 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
       '内置 Tailscale：如果首次检查服务器失败，Ares 会保留此设备在 tailnet 中的位置，因此重试不再需要新的身份验证密钥。Ares 在后台时连接也会保持，身份验证密钥被拒绝时会明确提示。';
 
   @override
+  String get whats_new_557_polish_history =>
+      '聊天与历史记录打磨：较矮屏幕上 Clarify 回复操作保持可见，Token 数量带千位分隔符，复制文本时自动跳过列表符号，历史进度条更紧凑并移除早期历史横幅，工具分组与摘要卡片也保持整洁。';
+
+  @override
+  String get whats_new_557_assistant_launch =>
+      '数字助手快捷入口：可将 Ares 设为设备的默认数字助手应用，通过系统助手手势直接打开 Ares。此入口仅用于打开应用，不会自动监听或读取屏幕内容。';
+
+  @override
+  String get whats_new_556_groups_models =>
+      '群聊无需等待可选详情即可打开，已接受的消息立即显示。两种模型选择器均可输入自定义模型 ID。还包括按项目分组的聊天、队列附件和设置备份。';
+
+  @override
   String get whats_new_555_reliability =>
       '发送消息后即可准备下一份草稿，拒绝后的恢复也更安全。进程报告更简洁，聊天采用增量渲染，重复通知更少；所有原有功能均予保留。';
 
@@ -44456,6 +44495,21 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get ng_no_project => '无项目';
+
+  @override
+  String get ng_custom_model => '自定义模型';
+
+  @override
+  String get ng_custom_model_hint => '使用列表中未显示的模型 ID。';
+
+  @override
+  String get ng_custom_model_provider => '提供商';
+
+  @override
+  String get ng_custom_model_id => '模型 ID';
+
+  @override
+  String get ng_custom_model_use => '使用模型';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -66384,6 +66438,18 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       '內建 Tailscale：如果首次檢查伺服器失敗，Ares 會保留此裝置在 tailnet 中的位置，因此重試不再需要新的驗證金鑰。Ares 在背景執行時連線也會保持，驗證金鑰遭拒時會明確提示。';
 
   @override
+  String get whats_new_557_polish_history =>
+      '聊天與歷史紀錄精修：較矮螢幕上 Clarify 回覆操作保持可見，Token 數量加入千位分隔符，複製文字時會略過清單符號，歷史進度條更緊湊並移除較早歷史橫幅，工具分組與摘要卡片也維持整潔。';
+
+  @override
+  String get whats_new_557_assistant_launch =>
+      '數位助理捷徑：可將 Ares 設為裝置的預設數位助理應用程式，透過系統助理手勢直接開啟 Ares。此捷徑僅會開啟應用程式，不會自動聆聽或讀取螢幕內容。';
+
+  @override
+  String get whats_new_556_groups_models =>
+      '群組聊天無須等待選用詳細資料即可開啟，已接受的訊息立即顯示。兩種模型選擇器均可輸入自訂模型 ID。也包含依專案分組的聊天、佇列附件與設定備份。';
+
+  @override
   String get whats_new_555_reliability =>
       '傳送訊息後即可準備下一份草稿，遭拒後的復原也更安全。程序報告更簡潔，聊天採用增量繪製，重複通知更少；所有原有功能均予保留。';
 
@@ -66696,4 +66762,19 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get ng_no_project => '無專案';
+
+  @override
+  String get ng_custom_model => '自訂模型';
+
+  @override
+  String get ng_custom_model_hint => '使用清單中未顯示的模型 ID。';
+
+  @override
+  String get ng_custom_model_provider => '供應商';
+
+  @override
+  String get ng_custom_model_id => '模型 ID';
+
+  @override
+  String get ng_custom_model_use => '使用模型';
 }

@@ -26,13 +26,17 @@ PRIOR_PAYLOAD_SHA256 = (
     "9133acad2d22a08d6eb438c6b4e4ce87fdc3e5d3548d9c1cffb70054791b0a1c"
 )
 PRIOR_TARGET_ANCESTOR = "7ea0a0119ba4102da3e38a081320c6c21e54ebab"
-# Reviewed streamed-attachment successor over 7ea0a011: preserves all 14 prior
-# worker-link files unchanged and adds 256 MiB disk-streamed kanban attachment
-# upload & completion artifact staging (25 MiB in-memory cap preserved), with
-# cancel-safe file handle ownership, bounded per-event parsing/flushes, and
-# full multipart completion checks in attachment_stream.py.
-TARGET = "3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e"
+# Reviewed scheduler successor; cumulative 25-path delta preserves streamed
+# attachments, adds independent member observation, and fences lease recovery.
+# Distribution remains private until integrated application acceptance completes.
+TARGET = "fae0a6cf6effe42d34a2fd57746ce79f803e2bed"
 EXPECTED_PAYLOAD_SHA256 = (
+    "e275df31e5e88219fcecdc5a5b001da47e4b2c76534701bf61579d3dbe7a8572"
+)
+# Frozen accepted predecessor. Do not repin these when finalising TARGET or the
+# new payload digest: doing so would silently change which receipt chain is trusted.
+APPROVED_SUCCESSOR_SOURCE = "3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e"
+APPROVED_SUCCESSOR_PAYLOAD_SHA256 = (
     "d01c7c5307036725aed8947320c50a1080a9d6a757b25403d2cd93b6a5ba4fd5"
 )
 OPERATOR_READINESS_SHA256 = (
@@ -60,6 +64,13 @@ PRIOR_PATHS = (
 )
 
 DELTA_PATHS = (
+    "gateway/hosted_room_driver.py",
+    "gateway/hosted_room_policy_checkpoint.py",
+    "persistence/gateway/hosted_rooms.py",
+    "persistence/sqlite/gateway/hosted_room_driver.py",
+    "persistence/sqlite/gateway/hosted_room_policy.py",
+    "persistence/sqlite/gateway/hosted_rooms.py",
+    "tui_gateway/hosted_room_router_call.py",
     "gateway/hosted_room_context.py",
     "gateway/hosted_room_kanban_workers.py",
     "gateway/hosted_room_observation.py",
@@ -320,6 +331,8 @@ def _emit_candidate(manifest, payload, license_bytes, output, *, target_sha):
         f'CHECKOUT_BASE = "{CHECKOUT_BASE}"',
         f'FILE_BASELINE_SOURCE = "{FILE_BASELINE_SOURCE}"',
         f'PRIOR_PAYLOAD_SHA256 = "{PRIOR_PAYLOAD_SHA256}"',
+        f'APPROVED_SUCCESSOR_SOURCE = "{APPROVED_SUCCESSOR_SOURCE}"',
+        f'APPROVED_SUCCESSOR_PAYLOAD_SHA256 = "{APPROVED_SUCCESSOR_PAYLOAD_SHA256}"',
         f'SOURCE = "{target_sha}"',
     ):
         if required_const not in runner_source:

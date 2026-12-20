@@ -1,3 +1,28 @@
+## [5.5.7] - 2026-12-20
+
+Prepared as `5.5.7+6069` for every platform (splits `60691`/`60692`/`60693`, full-runtime ARM64 `60694`, Play phone `60699`, Automotive `1000006069`, Apple build `6069`, Windows `5.5.7.0`). Supersedes the privately delivered `5.5.6` (`60684`) full-runtime ARM64 candidate and includes latest `main`. No public `v5.5.6` app was released; `v5.5.5` is the latest published stable release. All new official split/full/Play codes exceed `60684` (`6068*`) and `6066*`.
+
+- **Responsive group history and receipt-confirmed sends:** readable group history loads without waiting for optional roster, capability, migration or slow/failed room status reads (failed status keeps history visible and Send safely disabled). Matching positive group-send receipts appear immediately while history catches up and are replaced by exact event ID; unknown or refused sends never fabricate a bubble or resend automatically.
+- **Custom models, collapsed tool batches and cautious LCM summaries:** enter custom model IDs in both list and wheel pickers; normal chats collapse consecutive tool runs while preserving separate assistant bubbles and expansion state; complete internally generated LCM summaries and validated truncated previews collapse into Summary cards while human text, public projections and merged follow-ups keep precedence.
+- **Clarify viewport layout:** pending Clarify reply actions remain visible inside short phone viewports even beside an error notice (corrected layout only, not a claimed verified cure for the reported physical-phone notification process crash).
+- **Latest `main` polish:** grouped thousands separators in context token counts, transcript selection copy excluding Markdown list markers, smaller history scrubber padding and removal of the earlier-history banner, and stale embedded tailnet dialer refresh after resume.
+- **Android-only digital assistant launch shortcut (`ACTION_ASSIST`):** registers `MainActivity` for `android.intent.action.ASSIST` (`DEFAULT` category) with no new permissions or SDKs so users can optionally open Ares via the system assistant gesture (opens the app only; does not auto-listen, send prompts or read the screen).
+- **Retained since 5.5.5:** project-grouped chats with live sidebar fold reload, local `/steer` on busy sessions and queued attachments, and NextGen settings backup with live restoration.
+- **Server compatibility caveats:** upgrading Ares does not update or restart a live Hermes server; server changes are available through compatible server update/installation only. Pinned updater target stays `fae0a6cf...` and fresh-server installer stays published `ares-shared-context-v1.0.1` (`7311cc71...` / `f2ab372b...`), which can refuse modern PM launchers or current checkouts. Full merged testing, platform builds and publication remain separate release-owner gates.
+
+## [5.5.6] - 2026-12-20
+
+Prepared as `5.5.6+6068`; supersedes the privately delivered 60674 candidate. Unpublished and awaiting physical-device testing and distribution gates.
+
+- Room history no longer waits for room status; failed status keeps readable history visible and Send safely disabled.
+- Complete LCM summaries tolerate trailing blank lines; flagged truncated previews are validated against their exact full row before becoming collapsed Summary cards. Human text, public projections and merged follow-ups retain their identity.
+
+- **Responsive groups:** conversation history is displayed without waiting for optional roster, capability or migration details. Initial loads and periodic refreshes share one request flight, with one trailing refresh rather than superseding each other.
+- **Immediate sent-message feedback:** a matching positive group-send receipt displays the message immediately, even while history is slow or persistence is lagging. Canonical history replaces it by exact event ID; unknown or refused sends do not manufacture a delivered bubble or resend automatically.
+- **Custom models in both picker styles:** use the pencil control in the list search field or wheel header, select a configured provider and type the model ID. Blank entry and Cancel change nothing; selection uses the existing model-switch path.
+- **Collapsed tool batches:** normal chats show consecutive tool calls under one collapsed line in either bubble layout. Expand to inspect every call; streaming updates preserve your choice, and reopening starts collapsed again.
+- **Also since 5.5.5:** group the chat list by project folder, use local `/steer` on busy sessions and queue attachments, and back up NextGen settings with live restoration.
+
 ## [5.5.5] - 2026-12-19
 
 Prepared for every platform as `5.5.5+6066`; pending CI, builds and store gates. Covers all changes since published 5.5.4 and retains its complete release ancestry and every prior feature.

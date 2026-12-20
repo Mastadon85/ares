@@ -22412,6 +22412,18 @@ class AppLocalizationsJa extends AppLocalizations {
       '組み込み Tailscale: サーバーの最初の確認に失敗しても、Ares はこのデバイスの tailnet 上の登録を保持するため、再試行に新しい認証キーは不要になりました。Ares がバックグラウンドにあるときも接続は維持され、認証キーが拒否された場合はその旨が表示されます。';
 
   @override
+  String get whats_new_557_polish_history =>
+      'チャットと履歴の仕上げ：背の低い画面でも Clarify の返信操作が見えるままになり、トークン数に桁区切りが付き、コピー時に箇条書き記号を省きます。履歴スクラバーも以前の履歴バナーなしで整い、ツール実行や要約カードも見やすく保たれます。';
+
+  @override
+  String get whats_new_557_assistant_launch =>
+      'デジタルアシスタントのショートカット：端末の既定のデジタルアシスタントアプリに Ares を設定でき、システムのアシスタント操作で Ares を直接開けます。アプリを開くだけで、自動聞き取りや画面の読み取りは行いません。';
+
+  @override
+  String get whats_new_556_groups_models =>
+      'グループは任意の詳細情報を待たずに開き、受理されたメッセージをすぐ表示します。どちらの選択画面でも独自のモデル ID を入力できます。プロジェクト別のチャット表示、送信待ちの添付、設定のバックアップも含まれます。';
+
+  @override
   String get whats_new_555_reliability =>
       '送信後すぐに次の下書きを準備でき、拒否時の復元も安全になりました。プロセス報告を控えめにし、チャットを差分描画し、通知の重複を減らしました。従来の機能はすべて維持されます。';
 
@@ -22734,4 +22746,19 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get ng_no_project => 'プロジェクトなし';
+
+  @override
+  String get ng_custom_model => 'カスタムモデル';
+
+  @override
+  String get ng_custom_model_hint => '一覧にないモデル ID を使います。';
+
+  @override
+  String get ng_custom_model_provider => 'プロバイダー';
+
+  @override
+  String get ng_custom_model_id => 'モデル ID';
+
+  @override
+  String get ng_custom_model_use => 'このモデルを使う';
 }

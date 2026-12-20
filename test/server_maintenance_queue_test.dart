@@ -1,6 +1,7 @@
 // Typed controller + UI regression suite for "Run when idle" maintenance queue.
 import 'dart:convert';
 import 'dart:io';
+import 'maintenance_fixture.dart';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
@@ -44,8 +45,9 @@ class _QueueChannel implements MaintenanceChannel {
     MaintenanceOperation operation,
     String action,
     List<int> runner,
-    void Function() check,
-  ) async {
+    void Function() check, {
+    String? expectedBindingDigest,
+  }) async {
     check();
     final prefs = await SharedPreferences.getInstance();
     ledgerBeforeExecute = prefs.getString(_ledgerKey(_scope));
@@ -58,6 +60,9 @@ class _QueueChannel implements MaintenanceChannel {
       'source': maintenanceSource,
       'payload': maintenancePayloadSha256,
       ...payload,
+      ...maintenanceProof(
+        binding: payload['binding_digest'] as String? ?? expectedBindingDigest,
+      ),
     });
   }
 

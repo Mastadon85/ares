@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'maintenance_fixture.dart';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,15 +28,20 @@ class _Channel implements MaintenanceChannel {
     MaintenanceOperation operation,
     String action,
     List<int> runner,
-    void Function() check,
-  ) async {
+    void Function() check, {
+    String? expectedBindingDigest,
+  }) async {
     check();
+    if (operation == MaintenanceOperation.inspect) {
+      return jsonEncode({'action': action, ...maintenanceInspection()});
+    }
     await beforeExecute?.call();
     calls++;
     return jsonEncode({
       'schema': 1,
       'action': action,
       'state': 'staged',
+      ...maintenanceProof(binding: expectedBindingDigest),
       'pid': 12345,
       'source': maintenanceSource,
       'payload': maintenancePayloadSha256,

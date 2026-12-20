@@ -17784,6 +17784,12 @@
   "@whats_new_551_tailscale": {
     "description": "What's New 5.5.1 (phones and tablets with built-in Tailscale only): a failed first server check keeps the device's tailnet identity so a retry needs no new auth key; the connection stays up in the background; a refused key is reported. Keep 'Tailscale', 'tailnet' and 'Ares' untranslated. Do not name any operating system or store."
   },
+  "whats_new_557_polish_history": "Chat and history polish: Clarify reply actions stay visible on short screens, token counts use thousands separators, copied text skips list markers, the history scrubber is tidier without the earlier-history banner, and tool runs and summary cards stay tidy.",
+  "@whats_new_557_polish_history": {"description": "What is new in 5.5.7 (every platform): Clarify action visibility on short screens, grouped token counts, cleaner copy without list markers, tidier history scrubber without the earlier-history banner, collapsed tool runs and summary cards. Do not name an operating system or store."},
+  "whats_new_557_assistant_launch": "Digital assistant shortcut: you can set Ares as your device's default digital assistant app so the system assistant gesture opens Ares. It opens the app only and does not auto-listen or read your screen.",
+  "@whats_new_557_assistant_launch": {"description": "What is new in 5.5.7 (devices supporting a system digital assistant app only): optional default digital assistant shortcut opens Ares directly without auto-listening or reading the screen. Keep 'Ares' untranslated; do not name an operating system or store."},
+  "whats_new_556_groups_models": "Group chats open without waiting for optional details, and accepted messages appear immediately. Enter a custom model ID in either picker style. Also includes project-grouped chats, queued attachments and settings backup.",
+  "@whats_new_556_groups_models": {"description": "What is new in 5.5.6: responsive groups, receipt-confirmed messages, custom model entry and changes since 5.5.5."},
   "whats_new_555_reliability": "Send prompts without waiting to prepare your next draft, with safer recovery after refusals. Quieter process reports, incremental chat rendering and fewer repeated notifications; all earlier features remain.",
   "@whats_new_555_reliability": {
     "description": "What’s New 5.5.5: immediate composer handoff, safe refusal restore, quiet process reports, incremental rendering and notification deduplication. Do not name another platform or store."
@@ -18189,5 +18195,25 @@
   "ng_no_project": "No project",
   "@ng_no_project": {
     "description": "Section heading for chats that do not belong to any project when grouping chats by project."
+  },
+  "ng_custom_model": "Custom model",
+  "@ng_custom_model": {
+    "description": "Model picker (list and wheel): row, button tooltip, dialog title and section heading for entering a model ID by hand."
+  },
+  "ng_custom_model_hint": "Use a model ID the list doesn't show.",
+  "@ng_custom_model_hint": {
+    "description": "Model picker: explains the custom model entry; shown under the row and in the dialog."
+  },
+  "ng_custom_model_provider": "Provider",
+  "@ng_custom_model_provider": {
+    "description": "Model picker custom entry dialog: label of the provider the typed model runs on."
+  },
+  "ng_custom_model_id": "Model ID",
+  "@ng_custom_model_id": {
+    "description": "Model picker custom entry dialog: label of the model ID text field. Keep 'ID' short."
+  },
+  "ng_custom_model_use": "Use model",
+  "@ng_custom_model_use": {
+    "description": "Model picker custom entry dialog: confirm button that picks the typed model."
   }
 }

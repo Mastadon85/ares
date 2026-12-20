@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
-    '5.5.5 has the exact identity and upgrades 5.5.4 and private 60645 (6066 above 6064*) and every split',
+    '5.5.7 has the exact identity and upgrades 5.5.6 (60684 private full ARM64) and 5.5.5 (6066 stable channel family) and every split',
     () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
       final match = RegExp(
@@ -13,30 +13,41 @@ void main() {
         multiLine: true,
       ).firstMatch(pubspec);
       expect(match, isNotNull);
-      expect(match!.group(1), '5.5.5');
+      expect(match!.group(1), '5.5.7');
       final baseCode = int.parse(match.group(2)!);
-      expect(baseCode, 6066);
-      expect(baseCode, greaterThan(6064));
-      // Published 5.5.4 used base 6064; the latest private full build was
-      // 60645. Also exceed the reserved previous Play phone code 60649.
-      const deliveredFloor = 60649;
+      expect(baseCode, 6069);
+      expect(baseCode, greaterThan(6068));
+      expect(baseCode, greaterThan(6066));
+      // Privately delivered production-signed 5.5.6 full ARM64 used code 60684
+      // (family 6068*), and published stable 5.5.5 used base 6066 (family 6066*).
+      // Every official 5.5.7 split, full ARM64, Play and Automotive code must
+      // exceed both delivered floors.
+      const privateDeliveredFloor = 60684;
+      const previousFamilyMax = 60689;
+      const stableDeliveredFloor = 60669;
       final fullCandidateCode = baseCode * 10 + 4;
       final playBundleCode = baseCode * 10 + 9;
       final automotiveBundleCode = baseCode + 1000000000;
-      expect(fullCandidateCode, 60664);
-      expect(playBundleCode, 60669);
-      expect(automotiveBundleCode, 1000006066);
-      expect(fullCandidateCode, greaterThan(deliveredFloor));
+      expect(fullCandidateCode, 60694);
+      expect(playBundleCode, 60699);
+      expect(automotiveBundleCode, 1000006069);
+      expect(fullCandidateCode, greaterThan(privateDeliveredFloor));
+      expect(fullCandidateCode, greaterThan(previousFamilyMax));
+      expect(fullCandidateCode, greaterThan(stableDeliveredFloor));
       expect(playBundleCode, greaterThan(fullCandidateCode));
-      expect(automotiveBundleCode, greaterThan(1000006064));
+      expect(automotiveBundleCode, greaterThan(1000006068));
+      expect(automotiveBundleCode, greaterThan(1000006066));
       for (final abiCode in [1, 2, 3]) {
-        expect(baseCode * 10 + abiCode, greaterThan(deliveredFloor));
+        final splitCode = baseCode * 10 + abiCode;
+        expect(splitCode, greaterThan(privateDeliveredFloor));
+        expect(splitCode, greaterThan(previousFamilyMax));
+        expect(splitCode, greaterThan(stableDeliveredFloor));
       }
       expect(
         [
           for (final abiCode in [1, 2, 3]) baseCode * 10 + abiCode,
         ],
-        [60661, 60662, 60663],
+        [60691, 60692, 60693],
       );
     },
   );
@@ -61,7 +72,7 @@ void main() {
     );
     expect(gradle, contains('variant.versionCode * 10 + abiVersionCode'));
     expect(releaseWorkflow, contains("MINIMUM_INSTALLED_VERSION_CODE: '2127'"));
-    expect(releaseWorkflow, contains("REQUIRED_BASE_VERSION_CODE: '6066'"));
+    expect(releaseWorkflow, contains("REQUIRED_BASE_VERSION_CODE: '6069'"));
     expect(releaseWorkflow, contains("ARM64_ABI_CODE: '2'"));
     expect(
       releaseWorkflow,
@@ -86,10 +97,10 @@ void main() {
     );
     expect(releaseWorkflow, contains('if certs != {expected_cert}:'));
     expect(qualityWorkflow, contains("MINIMUM_INSTALLED_VERSION_CODE: '2127'"));
-    expect(qualityWorkflow, contains("REQUIRED_BASE_VERSION_CODE: '6066'"));
+    expect(qualityWorkflow, contains("REQUIRED_BASE_VERSION_CODE: '6069'"));
     expect(qualityWorkflow, contains('scripts.test_verify_release_apks'));
     expect(releaseWorkflow, contains('scripts.test_verify_play_bundle'));
-    expect(releaseWorkflow, contains('--build-number=60669'));
+    expect(releaseWorkflow, contains('--build-number=60699'));
     expect(
       releaseWorkflow,
       contains('flutter build appbundle --release --no-pub'),
@@ -101,8 +112,8 @@ void main() {
   test('Desktop package and installer share the stable marketing version', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     final installer = File('windows/installer/ares.iss').readAsStringSync();
-    expect(pubspec, contains('msix_version: 5.5.5.0'));
-    expect(installer, contains('#define MyAppVersion "5.5.5"'));
+    expect(pubspec, contains('msix_version: 5.5.7.0'));
+    expect(installer, contains('#define MyAppVersion "5.5.7"'));
   });
 
   test(
@@ -127,30 +138,30 @@ void main() {
     'Store notes cover base, splits, full ARM64, Play, Automotive and store rules',
     () {
       const directory = 'fastlane/metadata/android/en-US/changelogs';
-      final notesBytes = File('$directory/6066.txt').readAsBytesSync();
+      final notesBytes = File('$directory/6069.txt').readAsBytesSync();
       final notes = utf8.decode(notesBytes);
       expect(notes.trim(), isNotEmpty);
       expect(notes.runes.length, lessThanOrEqualTo(500));
       expect(notesBytes.length, lessThanOrEqualTo(500));
       expect(notes, isNot(contains('256')));
       for (final derivedCode in [
-        60661,
-        60662,
-        60663,
-        60664,
-        60669,
-        1000006066,
+        60691,
+        60692,
+        60693,
+        60694,
+        60699,
+        1000006069,
       ]) {
         expect(
           File('$directory/$derivedCode.txt').readAsBytesSync(),
           notesBytes,
         );
       }
-      // 5.5.5 ships on every platform; all four stores get identical text.
+      // 5.5.7 ships on every platform; all four stores get identical text.
       for (final platform in ['ios', 'macos', 'play', 'windows']) {
         expect(
           File(
-            'docs/releases/5.5.5-store-notes/$platform.txt',
+            'docs/releases/5.5.7-store-notes/$platform.txt',
           ).readAsBytesSync(),
           notesBytes,
         );
@@ -279,6 +290,48 @@ void main() {
         60614,
         60619,
         1000006061,
+        6062,
+        60621,
+        60622,
+        60623,
+        60624,
+        60629,
+        1000006062,
+        6063,
+        60631,
+        60632,
+        60633,
+        60634,
+        60639,
+        1000006063,
+        6064,
+        60641,
+        60642,
+        60643,
+        60644,
+        60649,
+        1000006064,
+        6066,
+        60661,
+        60662,
+        60663,
+        60664,
+        60669,
+        1000006066,
+        6067,
+        60671,
+        60672,
+        60673,
+        60674,
+        60679,
+        1000006067,
+        6068,
+        60681,
+        60682,
+        60683,
+        60684,
+        60689,
+        1000006068,
       ]) {
         expect(File('$directory/$oldCode.txt').existsSync(), isTrue);
       }
@@ -286,7 +339,7 @@ void main() {
   );
 
   test(
-    'Pinned Core maintenance source/payload/runner hashes are unchanged',
+    'Pinned Core maintenance hashes match the reviewed scheduler successor',
     () {
       final manifest =
           jsonDecode(
@@ -295,14 +348,14 @@ void main() {
                 ).readAsStringSync(),
               )
               as Map<String, dynamic>;
-      expect(manifest['source'], '3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e');
+      expect(manifest['source'], 'fae0a6cf6effe42d34a2fd57746ce79f803e2bed');
       expect(
         manifest['payload_sha256'],
-        'd01c7c5307036725aed8947320c50a1080a9d6a757b25403d2cd93b6a5ba4fd5',
+        'e275df31e5e88219fcecdc5a5b001da47e4b2c76534701bf61579d3dbe7a8572',
       );
       expect(
         manifest['runner_sha256'],
-        'fa50865f8d10fbcadb7657e76d50179c7b7ad9112cd67c93eb6674b8d97dd912',
+        'c20e1363497f711f0cef93f171eff9f8f8ab40a0e9c40ae662799074787f7612',
       );
     },
   );

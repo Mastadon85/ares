@@ -157,28 +157,22 @@ Emulator captures of production-signed **4.0.0-rc.7** (version code 30432). Each
 
 ## Current release
 
-**5.5.5** (base build **6066**) is prepared for every platform, pending CI,
-signed builds and store gates. It retains the full published **5.5.4** ancestry
-and every prior feature, including slash-command recovery, guided setup,
-group work and built-in Tailscale where supported.
+**5.5.7** (base build **6069**) supersedes the privately delivered `5.5.6` (`60684`) full-runtime ARM64 candidate and includes the latest integrated upstream fixes. No public `v5.5.6` app was released. Store availability can lag the [GitHub release](https://github.com/rusty4444/ares/releases); upgrading the app does not activate a live server update.
 
-- **Composer handoff and recovery:** accepted sends hand off immediately while you can prepare the next draft; definite refusals restore only the draft they still own. Queue retries reuse the same submission ID.
-- **Quiet and Verbose chat:** runtime process batches are hidden with Verbose off and start collapsed with Verbose on. Reasoning, plain table cells and incremental artifact-history scans avoid repeated work without changing saved content.
-- **Photos, backups and models:** photo sanitising and backup encryption run in workers. Lost photo picks are recovered only into their stable draft; bubble avatars are bounded. Local model downloads are verified before atomic publication, and wake-word work is reduced.
-- **Connections and background work:** edited connections are checked over the tailnet without losing LAN results on timeout. Ongoing notifications are deduplicated, background context polling pauses, and notification bindings use a per-install HMAC. Open legacy dashboards are refused and credential checks cover more paths.
-- **Desktop and shared chats:** native tools end process trees, voice tools are bounded, cron edits are fenced and bad Windows resizes keep the shell open. Shared rosters are read once per refresh, mention bots are cached and Fleet SSH output is cleaned incrementally. Slavic plurals and booster token handling are corrected.
-- **Server update required for mobile push:** transaction and outcome-consent checks, sending outside the write lock, targeted wakes, safe pruning, parallel relay fan-out and failover require the compatible mobile-push plugin/server update. Upgrading Ares alone does not update an existing server or broaden notification consent.
+- **Responsive group history and receipt-confirmed sends:** readable group history loads without waiting for optional roster, capability, migration or slow/failed room status reads (failed status keeps readable history visible and Send safely disabled). Matching positive group-send receipts appear immediately while history catches up, and canonical history replaces them by exact event ID.
+- **Custom models, tool batches and LCM summaries:** enter custom model IDs in both list and wheel pickers; normal chats collapse consecutive tool runs while keeping separate assistant bubbles and expansion state; verified internally generated LCM summaries fold into Summary cards without overriding human text.
+- **Clarify layout and chat polish:** Clarify reply actions remain visible on short phones even beside an error notice (a viewport layout fix, not a claimed verified cure for the reported physical-phone notification crash). Also adds grouped thousands token counts, cleaner transcript copy without Markdown list markers, a tidier history scrubber without the earlier-history banner, and stale embedded tailnet dialer refresh after resume.
+- **Android-only digital assistant shortcut:** registers `ACTION_ASSIST` on `MainActivity` (no new permissions or SDKs) so you can optionally pick Ares as Android's default digital assistant app to launch it with the system gesture (opens Ares only; does not auto-listen or read your screen).
+- **Also retained since 5.5.5:** project-grouped chats, local `/steer` on busy sessions and queued attachments, and NextGen settings backup with live restoration.
+- **Server note:** upgrading Ares does not update a live Hermes server. The existing-server maintenance updater requires a recognised launcher and compatible pinned checkout; it can refuse newer process-manager setups. The optional fresh-server installer (`ares-shared-context-v1.0.1`) stages a separate owned server and asks separately before activation.
 
-Reserved Android codes are splits `60661`/`60662`/`60663`, full-runtime ARM64
-**60664**, Play phone **60669** and Automotive `1000006066`. These exceed the
-previous matching channel codes, including the private full build `60645`
-and reserved Play code `60649`. Never ship unsplit installed code `6066`.
-Apple uses build `6066`; Windows uses `5.5.5.0`.
-See [5.5.5 release notes](docs/releases/5.5.5.md),
-[5.5.4 release notes](docs/releases/5.5.4.md) and
-[5.5.3 release notes](docs/releases/5.5.3.md).
-
-Pack-of-Pups is **not added**. The audit is **not all complete**. No benchmark speed-up is claimed. Full integrated tests, native/device checks, signed builds and store submission remain release-owner gates; these notes are not evidence that those gates passed.
+Reserved codes: remote splits `60691`/`60692`/`60693`, full-runtime ARM64
+**60694**, Play phone **60699**, Automotive `1000006069`, Apple build `6069`
+and Windows `5.5.7.0`. Every new split, full-runtime and Play code exceeds both
+the privately installed `5.5.6` full ARM64 code `60684` (`6068*`) and the
+published `5.5.5` (`6066*`) family. Never ship an unsplit APK with installed
+code `6069`.
+See [5.5.7 release notes](docs/releases/5.5.7.md).
 
 Preparation is not publication. Use the stores above or the
 [published releases page](https://github.com/rusty4444/ares/releases) for files
@@ -511,6 +505,25 @@ sanitized implementation and validation record.
 NextGen adapts [Kyllene](https://github.com/Giton22/kyllene) by Giton22 (MIT).
 See [4.0.0 release notes](docs/releases/4.0.0.md).
 
+## What's new in v5.5.7
+
+- **Responsive group history and receipt-confirmed sends:** readable group history loads without waiting for optional or status reads, and matching positive send receipts appear immediately while history catches up.
+- **Custom models, collapsed tool runs and LCM summaries:** enter custom model IDs in both list and wheel pickers, keep tool-call batches collapsed without merging assistant bubbles, and fold verified internally generated LCM summaries cautiously.
+- **Clarify visibility and chat polish:** Clarify reply actions remain visible on short phones even beside an error notice (layout fix only; not a claimed physical-phone crash cure), context token counts use grouped thousands, transcript copy skips Markdown list markers, the history scrubber is tidier without the earlier-history banner, and stale embedded tailnet dialers refresh after resume.
+- **Android-only digital assistant shortcut:** optional `ACTION_ASSIST` launch registration on `MainActivity` with no new permissions or SDKs (opens Ares only; no auto-listening or screen reading).
+- **Retained since 5.5.5:** project-grouped chats, local `/steer` with queued attachments, and NextGen settings backup with live restoration. Server changes remain separate and require a compatible server update or installation.
+
+Prepared for every platform, in all 15 locales; see [5.5.7 release notes](docs/releases/5.5.7.md).
+
+## What's new in v5.5.6
+
+- **Responsive groups:** conversation history is displayed without waiting for optional roster, capability or migration details. Initial loads and periodic refreshes share one request flight, with one trailing refresh rather than superseding each other.
+- **Immediate sent-message feedback:** a matching positive group-send receipt displays the message immediately, even while history is slow or persistence is lagging. Canonical history replaces it by exact event ID; unknown or refused sends do not manufacture a delivered bubble or resend automatically.
+- **Custom models in both picker styles:** use the pencil control in the list search field or wheel header, select a configured provider and type the model ID. Blank entry and Cancel change nothing; selection uses the existing model-switch path.
+- **Also since 5.5.5:** group the chat list by project folder, use local `/steer` on busy sessions and queue attachments, and back up NextGen settings with live restoration.
+
+Private unpublished candidate superseded by 5.5.7; see [5.5.6 release notes](docs/releases/5.5.6.md).
+
 ## What's new in v5.5.5
 
 - **Composer handoff and recovery:** accepted sends hand off immediately while you can prepare the next draft; definite refusals restore only the draft they still own. Queue retries reuse the same submission ID.
@@ -523,35 +536,6 @@ See [4.0.0 release notes](docs/releases/4.0.0.md).
 Pack-of-Pups is **not added**. The audit is **not all complete**. No benchmark speed-up is claimed. Full integrated tests, native/device checks, signed builds and store submission remain release-owner gates; these notes are not evidence that those gates passed.
 
 Every platform, in all 15 locales. See [5.5.5 release notes](docs/releases/5.5.5.md).
-
-## What's new in v5.5.4
-
-- **Lost-turn recovery:** `/discard` and `/discard <admission_id>` use the
-  canonical fenced recovery call, never replay the lost prompt and let the
-  saved queue continue. `/Discard` works too.
-- **More commands that work here:** `/queue` uses the shared server queue;
-  Clear, Retry, bare Compress, History, Export, Branch, Rewind and Checkpoints
-  open or run their existing Ares controls.
-- **No accidental prompts:** gateway commands retain their normal dispatch;
-  an unsupported command keeps your draft and shows the refusal instead.
-
-Every platform, in all 15 locales. See [5.5.4 release notes](docs/releases/5.5.4.md).
-
-## What's new in v5.5.3
-
-- **Guided first run:** choose where Hermes runs, install it on a computer over
-  SSH, or use a command or QR code. Existing Hermes installations are left
-  unchanged.
-- **Nous Portal and your first agent:** sign in, name the agent and describe
-  its purpose without replacing its existing SOUL.
-- **Reliable sign-in return:** provider status refreshes after the browser
-  closes. Desktop uses the system browser and Copy instead of a share sheet.
-- **Delete group tasks:** use Delete in a task's menu, with confirmation and a
-  warning when the task is still running.
-- **Group fixes:** read the recorded blocked reason and open the exact hosted
-  member chat. The compatible Core update is bundled for Server plugins.
-
-Every platform, in all 15 locales. See [5.5.3 release notes](docs/releases/5.5.3.md).
 
 ## Features
 

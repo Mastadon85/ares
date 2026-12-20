@@ -10391,6 +10391,9 @@
   "room_tasks_action_failed": "Não funcionou. Nada foi alterado.",
   "whats_new_550_group_tasks": "Tarefas do grupo: toque no botão de tarefas no topo de uma conversa de grupo para ver cada tarefa e quem a tem. As tarefas bloqueadas aparecem a vermelho, e pode responder e desbloqueá-las ali mesmo. Também pode atribuir ou reatribuir agentes.",
   "whats_new_551_tailscale": "Tailscale integrado: se a primeira verificação do seu servidor falhar, o Ares mantém o lugar deste dispositivo na sua tailnet, por isso tentar de novo já não precisa de uma nova chave de autenticação. A ligação também se mantém com o Ares em segundo plano, e uma chave recusada passa a ser indicada.",
+  "whats_new_557_polish_history": "Melhorias no chat e no histórico: as ações de resposta do Clarify mantêm-se visíveis em ecrãs curtos, as contagens de tokens usam separadores de milhares, o texto copiado ignora marcadores de lista, o controlo do histórico está mais compacto sem a faixa de histórico anterior e os grupos de ferramentas e cartões de resumo mantêm-se organizados.",
+  "whats_new_557_assistant_launch": "Atalho de assistente digital: pode definir o Ares como aplicação de assistente digital predefinida do dispositivo para abrir o Ares com o gesto do sistema. Apenas abre a aplicação e não escuta automaticamente nem lê o seu ecrã.",
+  "whats_new_556_groups_models": "Os grupos abrem sem esperar por detalhes opcionais e as mensagens aceites aparecem logo. Introduza um ID de modelo personalizado em ambos os seletores. Inclui conversas por projeto, anexos em fila e cópia das definições.",
   "whats_new_555_reliability": "Envie mensagens e prepare logo o próximo rascunho, com recuperação mais segura após recusas. Relatórios de processos discretos, apresentação incremental e menos notificações repetidas; as funcionalidades anteriores mantêm-se.",
   "whats_new_554_commands": "Comandos com barra: /discard resolve turnos perdidos durante o reinício do Hermes sem os reenviar, /queue usa a fila partilhada do servidor e mais atalhos do editor abrem Clear, Retry, Compress, History, Export, Branch, Rewind e Checkpoints.",
   "@whats_new_554_commands": {
@@ -10497,5 +10500,10 @@
   "ng_fr_highlight_models": "Modelos do Nous Portal ou o seu próprio fornecedor",
   "ng_fr_ssh_existing": "O Hermes já está em {host}. O Ares deixou-o como estava: inicie sessão com os dados que esse computador já usa.",
   "ng_fr_err_existing_unreachable": "O Hermes já está nesse computador, mas este telemóvel não o consegue alcançar. O Ares não altera um Hermes existente: execute hermes webapp --host 0.0.0.0 nele ou use o separador Comando.",
-  "ng_no_project": "Sem projeto"
+  "ng_no_project": "Sem projeto",
+  "ng_custom_model": "Modelo personalizado",
+  "ng_custom_model_hint": "Utilize um ID de modelo que não aparece na lista.",
+  "ng_custom_model_provider": "Fornecedor",
+  "ng_custom_model_id": "ID do modelo",
+  "ng_custom_model_use": "Utilizar modelo"
 }

@@ -448,9 +448,9 @@ class MaintenanceFilesTest(unittest.TestCase):
             set(self.release["files"]) | set(self.release["prior_overlay"]["files"]),
             runner.ALLOWED,
         )
-        self.assertEqual(len(self.release["files"]), 18)
+        self.assertEqual(runner.DELTA_ALLOWED, frozenset(builder_module.DELTA_PATHS))
         self.assertEqual(len(self.release["prior_overlay"]["files"]), 17)
-        self.assertEqual(len(runner.ALLOWED), 29)
+        self.assertIn("gateway/hosted_room_driver.py", self.release["files"])
         self.assertTrue({
             "gateway/hosted_room_kanban_workers.py",
             "gateway/session_authority.py",
@@ -470,7 +470,7 @@ class MaintenanceFilesTest(unittest.TestCase):
             self.assertNotIn("google", name)
             self.assertNotIn("auth.py", name)
 
-    def test_prior_14_worker_files_byte_identical_and_stream_limit_rollback_restores_564(self):
+    def test_reviewed_worker_files_and_stream_limit_rollback_restores_564(self):
         prior_14_worker_files = (
             "gateway/hosted_room_context.py",
             "gateway/hosted_room_kanban_workers.py",
@@ -487,7 +487,7 @@ class MaintenanceFilesTest(unittest.TestCase):
             "tui_gateway/hosted_room_driver.py",
             "tui_gateway/hosted_room_service.py",
         )
-        ancestor = builder_module.PRIOR_TARGET_ANCESTOR
+        ancestor = builder_module.TARGET
         if TARGET_CORE.exists():
             for path in prior_14_worker_files:
                 expected_7ea = subprocess.check_output(
@@ -896,7 +896,7 @@ class MaintenanceFilesTest(unittest.TestCase):
             (self.lifecycle.stop_calls, self.lifecycle.start_calls), (1, 1)
         )
 
-    def test_future_runner_can_verify_old_terminal_but_cannot_reapply_it(self):
+    def test_future_runner_cannot_implicitly_trust_unapproved_terminal(self):
         self.apply()
         self.engine.run("activate", self.action)
         previous_payload = runner.PAYLOAD_SHA256
@@ -905,9 +905,8 @@ class MaintenanceFilesTest(unittest.TestCase):
             patch.object(runner, "PAYLOAD_SHA256", "0" * 64),
             patch.object(runner, "SOURCE", "e" * 40),
         ):
-            result = self.engine.run("renew", self.action)
-            self.assertEqual(result["payload"], previous_payload)
-            self.assertEqual(result["source"], previous_source)
+            with self.assertRaisesRegex(runner.Refused, "unreviewed_terminal_manifest"):
+                self.engine.run("renew", self.action)
             with self.assertRaisesRegex(runner.Refused, "binding_changed"):
                 self.engine.run("apply", self.action)
         self.engine.hashes("new")

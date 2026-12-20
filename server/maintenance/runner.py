@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Pinned, owner-authorised SSH maintenance; never an in-band Core plugin.
 
-Incremental successor over a verified 750 checkout carrying the authenticated
-564 overlay (9133acad...). Never moves Git HEAD, never clears dirty bits, never
-weakens baseline/consumer/busy/lock/ownership guards, and restores the exact
-564 overlay on rollback.
+Successor over a verified 750 checkout carrying authenticated 564, or a
+pinned, directly linked 3a0 overlay. Never moves Git HEAD or clears dirty bits;
+retains baseline/consumer/busy/lock/ownership guards and restores the exact
+selected predecessor bytes on rollback. Publication awaits final Core pins.
 """
 
 import base64
@@ -36,7 +36,10 @@ BASE = CHECKOUT_BASE
 FILE_BASELINE_SOURCE = "564bda68b45727d59f9aff3aab05787b59f43994"
 PRIOR_SOURCE = FILE_BASELINE_SOURCE
 PRIOR_PAYLOAD_SHA256 = "9133acad2d22a08d6eb438c6b4e4ce87fdc3e5d3548d9c1cffb70054791b0a1c"
-SOURCE = "3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e"
+SOURCE = "fae0a6cf6effe42d34a2fd57746ce79f803e2bed"
+# Immutable previous schema-2 release, NOT a selectable target/ref.
+APPROVED_SUCCESSOR_SOURCE = "3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e"
+APPROVED_SUCCESSOR_PAYLOAD_SHA256 = "d01c7c5307036725aed8947320c50a1080a9d6a757b25403d2cd93b6a5ba4fd5"
 
 PRIOR_ALLOWED = frozenset(
     (
@@ -61,6 +64,13 @@ PRIOR_ALLOWED = frozenset(
 )
 DELTA_ALLOWED = frozenset(
     (
+        "gateway/hosted_room_driver.py",
+        "gateway/hosted_room_policy_checkpoint.py",
+        "persistence/gateway/hosted_rooms.py",
+        "persistence/sqlite/gateway/hosted_room_driver.py",
+        "persistence/sqlite/gateway/hosted_room_policy.py",
+        "persistence/sqlite/gateway/hosted_rooms.py",
+        "tui_gateway/hosted_room_router_call.py",
         "gateway/hosted_room_context.py",
         "gateway/hosted_room_kanban_workers.py",
         "gateway/hosted_room_observation.py",
@@ -456,6 +466,13 @@ class Maintenance:
         owned(self.core, directory=True)
         self.release, self.factory = release, lifecycle_factory
         self._clock = clock
+        self._selected_predecessor = None
+        self.file_baseline_source = FILE_BASELINE_SOURCE
+        self.prior_payload = PRIOR_PAYLOAD_SHA256
+        self.entries = {name: dict(entry) for name, entry in release["files"].items()}
+        self.baseline_status = {}
+        self.expected_binding_digest = None
+        self._last_binding = None
         self.store = self.home / ".ares-maintenance"
         self.queue_dir = self.store / "queue"
         self.queue_path = self.queue_dir / "queue.json"
@@ -525,110 +542,188 @@ class Maintenance:
         else:
             write_new(self.queue_path, canonical(rec), 0o600)
 
+    def _verify_completed_voice(self, rec):
+        if "voice" not in rec:
+            return
+        voice = rec["voice"]
+        require(isinstance(voice, dict) and voice.get("was_running") is True,
+                "invalid_prior_receipt")
+        require(voice.get("state") == "restored", "voice_not_restored")
+        require(
+            type(voice.get("restored_pid")) is int and voice["restored_pid"] > 1
+            and type(voice.get("restored_birth")) is int
+            and voice.get("restored_uid") == os.getuid()
+            and voice.get("restored_source") == rec.get("active_source"),
+            "invalid_prior_receipt",
+        )
+
     def verify_prior_receipt(
         self, host, *, current_action=None, expected_prior_action=None
     ):
-        require(
-            self.store.exists() or self.store.is_symlink(), "missing_prior_receipt"
-        )
+        """Recognise only the pinned 564 root and its pinned, linked 3a0 child.
+
+        Matching source bytes alone never establish lifecycle activation. No
+        filesystem adoption, arbitrary manifest digests, or guessed chain tips.
+        """
+        require(self.store.exists() or self.store.is_symlink(), "missing_prior_receipt")
         owned(self.store, directory=True)
         core_st = owned(self.core, directory=True)
-        current_supervisor = host.identity()
-        prior_files = self.release["prior_overlay"]["files"]
-        matched = []
-        for entry in sorted(self.store.iterdir(), key=lambda p: p.name):
-            if entry.name == "maintenance.lock":
-                owned(entry)
+        supervisor = host.identity()
+        roots, children, completed_current = [], [], []
+        for directory in sorted(self.store.iterdir(), key=lambda p: p.name):
+            if directory.name == "maintenance.lock":
+                owned(directory)
                 continue
-            if entry.name == "queue":
-                owned(entry, directory=True)
+            if directory.name == "queue":
+                owned(directory, directory=True)
                 continue
-            owned(entry, directory=True)
-            require(_is_canonical_uuid(entry.name), "invalid_prior_receipt")
-            if entry.name == current_action:
+            owned(directory, directory=True)
+            require(_is_canonical_uuid(directory.name), "invalid_prior_receipt")
+            if directory.name == current_action:
                 continue
-            receipt_path = entry / "receipt.json"
-            require(
-                receipt_path.exists() or receipt_path.is_symlink(),
-                "invalid_prior_receipt",
-            )
             try:
-                rec = json.loads(read(receipt_path))
+                rec = json.loads(read(directory / "receipt.json"))
             except (ValueError, UnicodeError):
                 raise Refused("invalid_prior_receipt") from None
             require(
-                isinstance(rec, dict)
-                and rec.get("schema") == 1
-                and rec.get("action") == entry.name,
+                isinstance(rec, dict) and rec.get("schema") == 1
+                and rec.get("action") == directory.name,
                 "invalid_prior_receipt",
             )
             state = rec.get("state")
-            if state == "rolled_back_running":
-                # Historical completed rollback to 750; does not prove active 564.
-                continue
-            if (
-                state == "cancelled_voice_restored"
-                and isinstance(rec.get("voice"), dict)
-                and rec["voice"].get("state") == "restored"
-                and rec.get("active_source") == FILE_BASELINE_SOURCE
-            ):
-                # Historical cancelled no-op action with verified Voice restore.
-                continue
-            require(state == "activated_awaiting_feature", "unfinished_prior_action")
-            rec_binding = rec.get("binding")
+            require(state in (
+                "activated_awaiting_feature", "rolled_back_running",
+                "cancelled_voice_restored",
+            ), "unfinished_prior_action")
+            source, pay = rec.get("source"), rec.get("payload")
+            require((source, pay) in (
+                (PRIOR_SOURCE, PRIOR_PAYLOAD_SHA256),
+                (APPROVED_SUCCESSOR_SOURCE, APPROVED_SUCCESSOR_PAYLOAD_SHA256),
+                (SOURCE, PAYLOAD_SHA256),
+            ), "invalid_prior_receipt")
+            binding = rec.get("binding")
             require(
-                rec.get("source") == PRIOR_SOURCE
-                and rec.get("payload") == PRIOR_PAYLOAD_SHA256
-                and rec.get("active_source") == PRIOR_SOURCE
-                and isinstance(rec_binding, dict)
-                and rec_binding.get("uid") == os.getuid()
-                and rec_binding.get("home") == str(self.home)
-                and rec_binding.get("core") == str(self.core)
-                and rec_binding.get("device") == core_st.st_dev
-                and rec_binding.get("inode") == core_st.st_ino
-                and rec_binding.get("base") == CHECKOUT_BASE
-                and rec_binding.get("source") == PRIOR_SOURCE
-                and rec_binding.get("payload") == PRIOR_PAYLOAD_SHA256
-                and rec_binding.get("supervisor") == current_supervisor,
+                isinstance(binding, dict)
+                and all(binding.get(k) == v for k, v in {
+                    "uid": os.getuid(), "home": str(self.home),
+                    "core": str(self.core), "device": core_st.st_dev,
+                    "inode": core_st.st_ino, "base": CHECKOUT_BASE,
+                    "source": source, "payload": pay, "supervisor": supervisor,
+                }.items()),
                 "invalid_prior_receipt",
             )
-            manifest_path = entry / "manifest.json"
-            require(
-                manifest_path.exists() or manifest_path.is_symlink(),
-                "invalid_prior_receipt",
-            )
-            manifest_bytes = read(manifest_path)
-            require(
-                digest(manifest_bytes) == PRIOR_PAYLOAD_SHA256,
-                "invalid_prior_receipt",
-            )
+            raw = read(directory / "manifest.json")
+            require(digest(raw) == pay, "invalid_prior_receipt")
             try:
-                prior_manifest = json.loads(manifest_bytes)
+                manifest = json.loads(raw)
             except (ValueError, UnicodeError):
                 raise Refused("invalid_prior_receipt") from None
-            require(
-                isinstance(prior_manifest, dict)
-                and prior_manifest.get("schema") == 1
-                and prior_manifest.get("base") == CHECKOUT_BASE
-                and prior_manifest.get("source") == PRIOR_SOURCE
-                and isinstance(prior_manifest.get("files"), dict)
-                and set(prior_manifest["files"]) == PRIOR_ALLOWED,
-                "invalid_prior_receipt",
-            )
-            for name, meta in prior_files.items():
-                prior_entry = prior_manifest["files"][name]
+            require(isinstance(manifest, dict), "invalid_prior_receipt")
+            require(manifest.get("base") == CHECKOUT_BASE
+                    and manifest.get("source") == source, "invalid_prior_receipt")
+            if source == SOURCE and SOURCE != APPROVED_SUCCESSOR_SOURCE:
+                require(canonical(manifest) == canonical(self.release), "invalid_prior_receipt")
+                require(state != "activated_awaiting_feature", "already_at_reviewed_target")
+                voice = rec.get("voice")
+                self._verify_completed_voice(rec)
+                if state == "cancelled_voice_restored":
+                    require(isinstance(voice, dict) and voice.get("state") == "restored",
+                            "invalid_prior_receipt")
+                completed_current.append(rec)
+                continue
+            if source == PRIOR_SOURCE:
+                require(manifest.get("schema") == 1
+                        and set(manifest.get("files", {})) == PRIOR_ALLOWED,
+                        "invalid_prior_receipt")
+                for name, meta in self.release["prior_overlay"]["files"].items():
+                    require(manifest["files"][name].get("old") == meta["checkout_old"]
+                            and manifest["files"][name].get("new") == meta["expected"],
+                            "invalid_prior_receipt")
+            else:
                 require(
-                    isinstance(prior_entry, dict)
-                    and prior_entry.get("old") == meta["checkout_old"]
-                    and prior_entry.get("new") == meta["expected"],
+                    manifest.get("schema") == 2
+                    and manifest.get("checkout_base") == CHECKOUT_BASE
+                    and manifest.get("file_baseline_source") == FILE_BASELINE_SOURCE
+                    and manifest.get("prior_overlay") == self.release["prior_overlay"]
+                    and set(manifest.get("files", {})) <= set(self.release["files"])
+                    and rec.get("checkout_base") == CHECKOUT_BASE
+                    and rec.get("file_baseline_source") == FILE_BASELINE_SOURCE
+                    and rec.get("prior_source") == PRIOR_SOURCE
+                    and rec.get("prior_payload") == PRIOR_PAYLOAD_SHA256
+                    and binding.get("checkout_base") == CHECKOUT_BASE
+                    and binding.get("file_baseline_source") == FILE_BASELINE_SOURCE
+                    and binding.get("prior_source") == PRIOR_SOURCE
+                    and binding.get("prior_payload") == PRIOR_PAYLOAD_SHA256,
                     "invalid_prior_receipt",
                 )
-            matched.append(entry.name)
-        require(len(matched) > 0, "missing_prior_receipt")
-        require(len(matched) == 1, "ambiguous_prior_receipt")
+                for name, entry in manifest["files"].items():
+                    require(entry["old"] == self.release["files"][name]["old"],
+                            "invalid_prior_receipt")
+            voice = rec.get("voice")
+            self._verify_completed_voice(rec)
+            if state != "activated_awaiting_feature":
+                # Known, fully authenticated historical no-op/rollback only.
+                expected_old = CHECKOUT_BASE if source == PRIOR_SOURCE else FILE_BASELINE_SOURCE
+                require(rec.get("active_source") == expected_old, "invalid_prior_receipt")
+                if state == "cancelled_voice_restored":
+                    require(isinstance(voice, dict) and voice.get("state") == "restored",
+                            "invalid_prior_receipt")
+                # A 3a0 rollback still needs its exact root, checked below.
+                if source == APPROVED_SUCCESSOR_SOURCE:
+                    children.append((directory.name, rec, manifest, False))
+                continue
+            require(rec.get("active_source") == source, "invalid_prior_receipt")
+            if source == PRIOR_SOURCE:
+                roots.append(directory.name)
+            else:
+                children.append((directory.name, rec, manifest, True))
+        require(roots, "missing_prior_receipt")
+        require(len(roots) == 1, "ambiguous_prior_receipt")
+        for _, rec, _, _ in children:
+            require(rec.get("prior_action") == roots[0], "invalid_prior_receipt_chain")
+        active_children = [child for child in children if child[3]]
+        # Without an authenticated ordering edge, sibling schema-2 records are
+        # ambiguous even if one says rollback. Never infer chronology from mtimes.
+        require(len(children) <= 1, "ambiguous_prior_receipt")
+        source, pay, tip = PRIOR_SOURCE, PRIOR_PAYLOAD_SHA256, roots[0]
+        entries = {name: dict(entry) for name, entry in self.release["files"].items()}
+        status = {
+            name: ("??" if meta["checkout_old"] is None else " M")
+            for name, meta in self.release["prior_overlay"]["files"].items()
+        }
+        if active_children:
+            tip, _, manifest, _ = active_children[0]
+            require(SOURCE != APPROVED_SUCCESSOR_SOURCE, "already_at_reviewed_target")
+            source, pay = APPROVED_SUCCESSOR_SOURCE, APPROVED_SUCCESSOR_PAYLOAD_SHA256
+            for name, entry in manifest["files"].items():
+                entries[name]["old"] = entry["new"]
+                checkout_old = self.release["prior_overlay"]["files"].get(
+                    name, {"checkout_old": entry["old"]}
+                )["checkout_old"]
+                if checkout_old == entry["new"]:
+                    status.pop(name, None)
+                else:
+                    status[name] = "??" if checkout_old is None else " M"
         if expected_prior_action is not None:
-            require(matched[0] == expected_prior_action, "prior_receipt_changed")
-        return matched[0]
+            require(tip == expected_prior_action, "prior_receipt_changed")
+        for rec in completed_current:
+            require(
+                rec.get("prior_action") == tip
+                and rec.get("active_source") == source
+                and rec.get("file_baseline_source") == source
+                and rec.get("prior_source") == source
+                and rec.get("prior_payload") == pay
+                and rec["binding"].get("file_baseline_source") == source
+                and rec["binding"].get("prior_source") == source
+                and rec["binding"].get("prior_payload") == pay,
+                "invalid_prior_receipt_chain",
+            )
+        selected = (source, pay, tip)
+        require(self._selected_predecessor in (None, selected), "prior_receipt_changed")
+        self._selected_predecessor = selected
+        self.file_baseline_source, self.prior_payload, _ = selected
+        self.entries, self.baseline_status = entries, status
+        return tip
 
     def baseline(self, host, *, current_action=None, expected_prior_action=None):
         owned(self.core / ".git", directory=True)
@@ -671,11 +766,8 @@ class Maintenance:
                     "target_conflict",
                 )
                 observed[rel_path] = status_xy
-        expected_status = {
-            name: ("??" if meta["checkout_old"] is None else " M")
-            for name, meta in self.release["prior_overlay"]["files"].items()
-        }
-        require(observed == expected_status, "target_conflict")
+        require(observed == self.baseline_status, "target_conflict")
+        self._check_expected_binding(host)
         self.hashes("old")
         return prior_action
 
@@ -691,13 +783,13 @@ class Maintenance:
             require(digest(read(path)) == expected, "target_conflict")
 
     def hashes(self, revision):
-        # Always verify ALL 12 unchanged prior-overlay preconditions plus all
-        # delta targets (23-path union) before stage, before/after stop, before/
-        # after apply, before/after activate, and before/after rollback.
+        # Verify the full unchanged-prior + cumulative-target union at every
+        # transaction boundary. Old means the authenticated selected predecessor,
+        # not necessarily the canonical payload's original 564 preimage.
         for name, meta in self.release["prior_overlay"]["files"].items():
             if name not in self.release["files"]:
                 self._check_file(name, meta["expected"])
-        for name, entry in self.release["files"].items():
+        for name, entry in self.entries.items():
             self._check_file(name, entry[revision])
 
     def protected_state(self):
@@ -727,7 +819,7 @@ class Maintenance:
 
     def binding(self, host):
         st = owned(self.core, directory=True)
-        return {
+        value = {
             "uid": os.getuid(),
             "core": str(self.core),
             "home": str(self.home),
@@ -738,10 +830,27 @@ class Maintenance:
             "source": SOURCE,
             "base": CHECKOUT_BASE,
             "checkout_base": CHECKOUT_BASE,
-            "file_baseline_source": FILE_BASELINE_SOURCE,
-            "prior_source": PRIOR_SOURCE,
-            "prior_payload": PRIOR_PAYLOAD_SHA256,
+            "file_baseline_source": self.file_baseline_source,
+            "prior_source": self.file_baseline_source,
+            "prior_payload": self.prior_payload,
+            "prior_action": self._selected_predecessor[2] if self._selected_predecessor else None,
         }
+        self._last_binding = value
+        return value
+
+    def _check_expected_binding(self, host):
+        if self.expected_binding_digest is not None:
+            require(digest(canonical(self.binding(host))) == self.expected_binding_digest,
+                    "binding_changed")
+
+    def _public_receipt(self, value):
+        if self._selected_predecessor is None or self._last_binding is None:
+            return value
+        source, payload_sha, tip = self._selected_predecessor
+        return {**value, "file_baseline_source": source,
+                "prior_source": source, "prior_payload": payload_sha,
+                "prior_action": tip,
+                "binding_digest": digest(canonical(value.get("binding", self._last_binding)))}
 
     @contextlib.contextmanager
     def stopped_lock(self, host):
@@ -918,7 +1027,10 @@ class Maintenance:
             "op_mod": op_mod,
         }
 
-    def run(self, operation, action):
+    def run(self, operation, action, *, expected_binding_digest=None):
+        require(expected_binding_digest is None or _is_hex64(expected_binding_digest),
+                "invalid_binding_digest")
+        self.expected_binding_digest = expected_binding_digest
         require(
             operation in OPERATIONS and _is_canonical_uuid(action),
             "invalid_action",
@@ -965,9 +1077,12 @@ class Maintenance:
                         "checkout_base", CHECKOUT_BASE
                     ),
                     "file_baseline_source": matching_queue.get(
-                        "file_baseline_source", FILE_BASELINE_SOURCE
+                        "file_baseline_source", self.file_baseline_source
                     ),
                     "prior_action": matching_queue.get("prior_action"),
+                    "prior_source": matching_queue.get("binding", {}).get("prior_source"),
+                    "prior_payload": matching_queue.get("binding", {}).get("prior_payload"),
+                    "binding": matching_queue.get("binding"),
                     "reason": matching_queue.get("outcome_reason")
                     or matching_queue.get("last_waiting_reason"),
                     "queue": _queue_public_summary(matching_queue),
@@ -980,6 +1095,7 @@ class Maintenance:
             queue_rec = self._read_queue_record_readonly()
             try:
                 prior_action = self.baseline(host, current_action=action)
+                binding = self.binding(host)
             except Refused as err:
                 if queue_rec is not None and queue_rec.get("state") in (
                     "running",
@@ -1003,7 +1119,7 @@ class Maintenance:
                         "source": SOURCE,
                         "payload": PAYLOAD_SHA256,
                         "checkout_base": CHECKOUT_BASE,
-                        "file_baseline_source": FILE_BASELINE_SOURCE,
+                        "file_baseline_source": self.file_baseline_source,
                         "prior_action": queue_rec.get("prior_action"),
                         "binding_digest": digest(canonical(binding)),
                         "pid": root_pid,
@@ -1028,7 +1144,7 @@ class Maintenance:
                 "source": SOURCE,
                 "payload": PAYLOAD_SHA256,
                 "checkout_base": CHECKOUT_BASE,
-                "file_baseline_source": FILE_BASELINE_SOURCE,
+                "file_baseline_source": self.file_baseline_source,
                 "prior_action": prior_action,
                 "binding_digest": digest(canonical(binding)),
                 "pid": info["root_pid"],
@@ -1049,7 +1165,7 @@ class Maintenance:
                 out["queue"] = _queue_public_summary(
                     queue_rec, linked_receipt=linked_rec
                 )
-            return out
+            return self._public_receipt(out)
         if not self.store.exists() and not self.store.is_symlink():
             require(
                 False,
@@ -1075,7 +1191,7 @@ class Maintenance:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise Refused("maintenance_busy") from None
-            return self._run(operation, action)
+            return self._public_receipt(self._run(operation, action))
         finally:
             os.close(fd)
 
@@ -1087,6 +1203,13 @@ class Maintenance:
         ):
             return json.loads(read(receipt_path))
         host = self.factory(self.home, self.core)
+        if operation != "renew":
+            current = self._read_action_receipt_readonly(action)
+            if current is not None and isinstance(current.get("binding"), dict):
+                require(current["binding"].get("supervisor") == host.identity(),
+                        "binding_changed")
+            self.verify_prior_receipt(host, current_action=action)
+            self._check_expected_binding(host)
         binding = self.binding(host)
         if operation in ("queueWhenIdle", "queueWhenIdleWithVoice"):
             require(
@@ -1164,7 +1287,7 @@ class Maintenance:
                 "payload_sha256": PAYLOAD_SHA256,
                 "source": SOURCE,
                 "checkout_base": CHECKOUT_BASE,
-                "file_baseline_source": FILE_BASELINE_SOURCE,
+                "file_baseline_source": self.file_baseline_source,
                 "prior_action": prior_action,
                 "binding": binding,
                 "last_check_at": _iso_utc(now),
@@ -1192,7 +1315,7 @@ class Maintenance:
                 "source": SOURCE,
                 "payload": PAYLOAD_SHA256,
                 "checkout_base": CHECKOUT_BASE,
-                "file_baseline_source": FILE_BASELINE_SOURCE,
+                "file_baseline_source": self.file_baseline_source,
                 "prior_action": prior_action,
                 "pid": info["root_pid"],
                 "queue": _queue_public_summary(queue_rec),
@@ -1222,7 +1345,7 @@ class Maintenance:
                 "source": SOURCE,
                 "payload": PAYLOAD_SHA256,
                 "checkout_base": CHECKOUT_BASE,
-                "file_baseline_source": FILE_BASELINE_SOURCE,
+                "file_baseline_source": self.file_baseline_source,
                 "prior_action": queue_rec.get("prior_action"),
                 "queue": _queue_public_summary(queue_rec),
             }
@@ -1234,7 +1357,7 @@ class Maintenance:
             write_new(directory / "LICENSE", self.release["license"].encode())
             write_new(directory / "NOTICE", self.release["notice"].encode())
             for index, (name, entry) in enumerate(
-                sorted(self.release["files"].items())
+                sorted(self.entries.items())
             ):
                 if entry["old"] is not None:
                     data = read(self.core / name)
@@ -1248,10 +1371,10 @@ class Maintenance:
                 "source": SOURCE,
                 "payload": PAYLOAD_SHA256,
                 "checkout_base": CHECKOUT_BASE,
-                "file_baseline_source": FILE_BASELINE_SOURCE,
+                "file_baseline_source": self.file_baseline_source,
                 "prior_action": prior_action,
-                "prior_source": PRIOR_SOURCE,
-                "prior_payload": PRIOR_PAYLOAD_SHA256,
+                "prior_source": self.file_baseline_source,
+                "prior_payload": self.prior_payload,
                 "feature": self.release["feature"],
                 "features": self.release.get("features", [self.release["feature"]]),
                 "pid": pid,
@@ -1313,10 +1436,10 @@ class Maintenance:
                 "source": SOURCE,
                 "payload": PAYLOAD_SHA256,
                 "checkout_base": CHECKOUT_BASE,
-                "file_baseline_source": FILE_BASELINE_SOURCE,
+                "file_baseline_source": self.file_baseline_source,
                 "prior_action": prior_action,
-                "prior_source": PRIOR_SOURCE,
-                "prior_payload": PRIOR_PAYLOAD_SHA256,
+                "prior_source": self.file_baseline_source,
+                "prior_payload": self.prior_payload,
                 "feature": self.release["feature"],
                 "features": self.release.get("features", [self.release["feature"]]),
                 "pid": info["root_pid"],
@@ -1339,7 +1462,7 @@ class Maintenance:
             self.preserved(value)
             pid = host.idle()
             for index, (name, entry) in enumerate(
-                sorted(self.release["files"].items())
+                sorted(self.entries.items())
             ):
                 if entry["old"] is not None:
                     data = read(self.core / name)
@@ -1375,6 +1498,14 @@ class Maintenance:
             require(
                 digest(previous_bytes) == value["payload"], "staged_payload_changed"
             )
+            require(
+                (value.get("source"), value.get("payload")) in (
+                    (PRIOR_SOURCE, PRIOR_PAYLOAD_SHA256),
+                    (APPROVED_SUCCESSOR_SOURCE, APPROVED_SUCCESSOR_PAYLOAD_SHA256),
+                    (SOURCE, PAYLOAD_SHA256),
+                ),
+                "unreviewed_terminal_manifest",
+            )
             previous = json.loads(previous_bytes)
             require(
                 isinstance(previous, dict)
@@ -1401,7 +1532,22 @@ class Maintenance:
                 for name, meta in prev_prior["files"].items():
                     if name not in previous["files"]:
                         self._check_file(name, meta["expected"])
-            for name, entry in previous["files"].items():
+            previous_entries = previous["files"]
+            if (value.get("source") == APPROVED_SUCCESSOR_SOURCE
+                    and SOURCE != APPROVED_SUCCESSOR_SOURCE):
+                # Renewal observes an older action; it must not switch the
+                # predecessor frozen by this instance's own staged transaction.
+                Maintenance(self.home, self.release, self.factory,
+                            clock=self._clock).verify_prior_receipt(host)
+            if (value.get("source"), value.get("payload")) == (SOURCE, PAYLOAD_SHA256):
+                self.verify_prior_receipt(
+                    host, current_action=action,
+                    expected_prior_action=value.get("prior_action"),
+                )
+                require(value.get("file_baseline_source") == self.file_baseline_source,
+                        "binding_changed")
+                previous_entries = self.entries
+            for name, entry in previous_entries.items():
                 self._check_file(name, entry[revision])
             voice = value.get("voice")
             if isinstance(voice, dict) and voice.get("was_running") is True:
@@ -1493,7 +1639,7 @@ class Maintenance:
                 else:
                     if target == "rolled_back_running":
                         require(
-                            value.get("active_source") == FILE_BASELINE_SOURCE,
+                            value.get("active_source") == self.file_baseline_source,
                             "source_mismatch",
                         )
                     self.baseline(
@@ -1552,7 +1698,7 @@ class Maintenance:
                 voice["state"] = "stopped"
             else:
                 value["state"] = target
-                value["active_source"] = SOURCE if is_new else FILE_BASELINE_SOURCE
+                value["active_source"] = SOURCE if is_new else self.file_baseline_source
                 voice.update(
                     state="restored", restored_pid=restored["pid"],
                     restored_birth=restored["birth"], restored_uid=restored["uid"],
@@ -1599,7 +1745,7 @@ class Maintenance:
             else:
                 if current_state == "rolled_back_running":
                     require(
-                        value.get("active_source") == FILE_BASELINE_SOURCE,
+                        value.get("active_source") == self.file_baseline_source,
                         "source_mismatch",
                     )
                 self.baseline(
@@ -1646,13 +1792,13 @@ class Maintenance:
             self.preserved(value)
             value["state"] = target_state
             value["pid"] = root_pid
-            value["active_source"] = SOURCE if is_new_core else FILE_BASELINE_SOURCE
+            value["active_source"] = SOURCE if is_new_core else self.file_baseline_source
             value["voice"]["state"] = "restored"
             value["voice"]["restored_pid"] = restored["pid"]
             value["voice"]["restored_birth"] = restored["birth"]
             value["voice"]["restored_uid"] = restored["uid"]
             value["voice"]["restored_source"] = (
-                SOURCE if is_new_core else FILE_BASELINE_SOURCE
+                SOURCE if is_new_core else self.file_baseline_source
             )
             replace(receipt_path, canonical(value))
             return value
@@ -1687,7 +1833,7 @@ class Maintenance:
             value.update(
                 state="rolled_back_running" if old else "activated_awaiting_feature",
                 pid=pid,
-                active_source=FILE_BASELINE_SOURCE if old else SOURCE,
+                active_source=self.file_baseline_source if old else SOURCE,
                 checkout_base=CHECKOUT_BASE,
             )
             replace(receipt_path, canonical(value))
@@ -1698,7 +1844,7 @@ class Maintenance:
                 host, current_action=action, expected_prior_action=prior_action
             )
             self.preserved(value)
-            for index, (_, entry) in enumerate(sorted(self.release["files"].items())):
+            for index, (_, entry) in enumerate(sorted(self.entries.items())):
                 if entry["old"] is not None:
                     require(
                         digest(read(directory / f"backup-{index}")) == entry["old"],
@@ -1758,7 +1904,7 @@ class Maintenance:
             replace(receipt_path, canonical(value))
             allowed_dirs = {self.core / rel for rel in ALLOWED_NEW_DIRS}
             for index, (name, entry) in enumerate(
-                sorted(self.release["files"].items())
+                sorted(self.entries.items())
             ):
                 host.stopped()
                 path = self.core / name
@@ -2003,6 +2149,10 @@ class Maintenance:
         host = None
         try:
             host = self.factory(self.home, self.core)
+            self.verify_prior_receipt(
+                host, current_action=action,
+                expected_prior_action=queue_rec.get("prior_action"),
+            )
             binding = self.binding(host)
             require(queue_rec.get("binding") == binding, "binding_changed")
             self.baseline(
@@ -2258,10 +2408,12 @@ def main():
             result = engine.run_queue_tick(
                 action, scheduled=True, runner_path=Path(script)
             )
-        elif len(args) == 2:
-            operation, action = args
+        elif len(args) in (2, 3):
+            operation, action = args[:2]
+            expected = args[2] if len(args) == 3 else None
+            require(expected is None or _is_hex64(expected), "invalid_binding_digest")
             engine = Maintenance(Path.home() / ".hermes", payload())
-            result = engine.run(operation, action)
+            result = engine.run(operation, action, expected_binding_digest=expected)
         else:
             raise Refused("invalid_action")
     except Exception as error:

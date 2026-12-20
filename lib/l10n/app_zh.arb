@@ -10391,6 +10391,9 @@
   "room_tasks_action_failed": "操作未成功。未作任何更改。",
   "whats_new_550_group_tasks": "群组任务：点按群聊顶部的任务按钮，即可查看每项任务及其负责人。被阻塞的任务以红色显示，你可以当场答复并解除阻塞。你还可以分配或重新分配智能体。",
   "whats_new_551_tailscale": "内置 Tailscale：如果首次检查服务器失败，Ares 会保留此设备在 tailnet 中的位置，因此重试不再需要新的身份验证密钥。Ares 在后台时连接也会保持，身份验证密钥被拒绝时会明确提示。",
+  "whats_new_557_polish_history": "聊天与历史记录打磨：较矮屏幕上 Clarify 回复操作保持可见，Token 数量带千位分隔符，复制文本时自动跳过列表符号，历史进度条更紧凑并移除早期历史横幅，工具分组与摘要卡片也保持整洁。",
+  "whats_new_557_assistant_launch": "数字助手快捷入口：可将 Ares 设为设备的默认数字助手应用，通过系统助手手势直接打开 Ares。此入口仅用于打开应用，不会自动监听或读取屏幕内容。",
+  "whats_new_556_groups_models": "群聊无需等待可选详情即可打开，已接受的消息立即显示。两种模型选择器均可输入自定义模型 ID。还包括按项目分组的聊天、队列附件和设置备份。",
   "whats_new_555_reliability": "发送消息后即可准备下一份草稿，拒绝后的恢复也更安全。进程报告更简洁，聊天采用增量渲染，重复通知更少；所有原有功能均予保留。",
   "whats_new_554_commands": "斜杠命令：/discard 可处理 Hermes 重启期间丢失的轮次且不会重新发送，/queue 使用共享服务器队列；更多编辑器快捷键可打开“清除”、“重试”、“压缩”、“历史记录”、“导出”、“分支”、“回退”和“检查点”。",
   "@whats_new_554_commands": {
@@ -10497,5 +10500,10 @@
   "ng_fr_highlight_models": "使用 Nous Portal 的模型，或接入你自己的提供商",
   "ng_fr_ssh_existing": "{host} 上已经有 Hermes。Ares 没有做任何更改：请用那台电脑现有的登录信息登录。",
   "ng_fr_err_existing_unreachable": "那台电脑上已经有 Hermes，但这部手机连不上它。Ares 不会更改已有的 Hermes：请自己在那台电脑上运行 hermes webapp --host 0.0.0.0，或使用“命令”标签页。",
-  "ng_no_project": "无项目"
+  "ng_no_project": "无项目",
+  "ng_custom_model": "自定义模型",
+  "ng_custom_model_hint": "使用列表中未显示的模型 ID。",
+  "ng_custom_model_provider": "提供商",
+  "ng_custom_model_id": "模型 ID",
+  "ng_custom_model_use": "使用模型"
 }

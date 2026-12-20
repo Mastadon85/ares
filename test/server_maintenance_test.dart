@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'maintenance_fixture.dart';
 
 import 'package:crypto/crypto.dart';
 import 'package:dartssh2/dartssh2.dart';
@@ -38,9 +39,14 @@ class ChannelDouble implements MaintenanceChannel {
     MaintenanceOperation operation,
     String action,
     List<int> runner,
-    void Function() check,
-  ) async {
+    void Function() check, {
+    String? expectedBindingDigest,
+  }) async {
     check();
+    if (operation == MaintenanceOperation.inspect &&
+        nextResponseOverride == null) {
+      return jsonEncode({'action': action, ...maintenanceInspection()});
+    }
     operations.add(operation);
     actions.add(action);
     if (hold case final held?) await held.future;
@@ -54,6 +60,10 @@ class ChannelDouble implements MaintenanceChannel {
         'source': wrongSource ? '0' * 40 : source,
         'payload': payload,
         ...override,
+        ...maintenanceProof(
+          binding:
+              override['binding_digest'] as String? ?? expectedBindingDigest,
+        ),
       });
     }
     return jsonEncode({
@@ -64,11 +74,13 @@ class ChannelDouble implements MaintenanceChannel {
       'source': wrongSource ? '0' * 40 : source,
       'payload': payload,
       'active_source':
+          // The fake retains predecessor proof independently of active_source.
           (state == 'rolled_back_running' ||
               state == 'cancelled_voice_restored')
           ? maintenanceBase
           : source,
       'revision': revision,
+      ...maintenanceProof(binding: expectedBindingDigest),
       if (voicePayload != null) 'voice': voicePayload,
     });
   }
@@ -1339,42 +1351,45 @@ void main() {
     },
   );
 
-  test('all 15 ARBs include every maintenance_ux_ key with matching placeholders', () {
-    final en =
-        jsonDecode(File('lib/l10n/app_en.arb').readAsStringSync())
-            as Map<String, dynamic>;
-    final uxKeys = en.keys
-        .where((k) => k.startsWith('maintenance_ux_'))
-        .toList();
-    expect(uxKeys.length, greaterThanOrEqualTo(120));
-    final placeholderRe = RegExp(r'\{([a-zA-Z0-9_]+)\}');
-    final locales = Directory('lib/l10n')
-        .listSync()
-        .whereType<File>()
-        .where((f) => f.path.endsWith('.arb'))
-        .toList();
-    expect(locales.length, 15);
-    for (final file in locales) {
-      final values =
-          jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-      for (final key in uxKeys) {
-        final enValue = en[key] as String;
-        final locValue = values[key];
-        expect(locValue, isA<String>(), reason: '${file.path}:$key missing');
-        final enPh = placeholderRe
-            .allMatches(enValue)
-            .map((m) => m.group(1)!)
-            .toSet();
-        final locPh = placeholderRe
-            .allMatches(locValue as String)
-            .map((m) => m.group(1)!)
-            .toSet();
-        expect(
-          locPh,
-          equals(enPh),
-          reason: '${file.path}:$key placeholders mismatch',
-        );
+  test(
+    'all 15 ARBs include every maintenance_ux_ key with matching placeholders',
+    () {
+      final en =
+          jsonDecode(File('lib/l10n/app_en.arb').readAsStringSync())
+              as Map<String, dynamic>;
+      final uxKeys = en.keys
+          .where((k) => k.startsWith('maintenance_ux_'))
+          .toList();
+      expect(uxKeys.length, greaterThanOrEqualTo(120));
+      final placeholderRe = RegExp(r'\{([a-zA-Z0-9_]+)\}');
+      final locales = Directory('lib/l10n')
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.arb'))
+          .toList();
+      expect(locales.length, 15);
+      for (final file in locales) {
+        final values =
+            jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+        for (final key in uxKeys) {
+          final enValue = en[key] as String;
+          final locValue = values[key];
+          expect(locValue, isA<String>(), reason: '${file.path}:$key missing');
+          final enPh = placeholderRe
+              .allMatches(enValue)
+              .map((m) => m.group(1)!)
+              .toSet();
+          final locPh = placeholderRe
+              .allMatches(locValue as String)
+              .map((m) => m.group(1)!)
+              .toSet();
+          expect(
+            locPh,
+            equals(enPh),
+            reason: '${file.path}:$key placeholders mismatch',
+          );
+        }
       }
-    }
-  });
+    },
+  );
 }

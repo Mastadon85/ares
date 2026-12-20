@@ -4755,7 +4755,7 @@ class _BotRoomScreenState extends State<BotRoomScreen>
       );
       if (!current()) return;
       setState(() {
-        _log = log.events;
+        _takeConversationLog(log);
         _historyBeginningReached = _log.isNotEmpty && _log.first.seq <= 1;
         _historyHasOlder = _log.isNotEmpty && !_historyBeginningReached;
         _historyHasNewer = log.hasMore;
@@ -5372,7 +5372,21 @@ class _BotRoomScreenState extends State<BotRoomScreen>
     ]);
   }
 
+  Object _authorityOf(RoomSummary room) => (
+    room.authorityGatewayId,
+    room.authorityEpoch,
+    room.revision,
+    room.disbanded,
+  );
+
+  Object _transcriptAuthorityOf(RoomSummary room) =>
+      (room.authorityGatewayId, room.authorityEpoch, room.disbanded);
+
   void _takeRoomObservation(RoomReadResult state) {
+    if (_authorityOf(_room) != _authorityOf(state.room)) {
+      _invalidateRoomDetails();
+      _caps = null;
+    }
     _room = state.room;
     _driver = state.driverStatus;
     _roomTaskReferences = state.kanbanReferences;
@@ -5866,6 +5880,8 @@ class _BotRoomScreenState extends State<BotRoomScreen>
         oldWidget.route != widget.route ||
         oldWidget.connection != widget.connection ||
         oldWidget.room.roomId != widget.room.roomId) {
+      _invalidateRoomReads();
+      _acceptedMessages.clear();
       _unwatchGroups?.call();
       _unwatchGroups = null;
       _pane?.close();
@@ -5921,6 +5937,7 @@ class _BotRoomScreenState extends State<BotRoomScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appActive = state == AppLifecycleState.resumed;
     if (!_appActive) {
+      _invalidateRoomReads();
       _conversationRequest++;
       _jumpingLatest = false;
       _loadingOlder = false;
@@ -5945,6 +5962,7 @@ class _BotRoomScreenState extends State<BotRoomScreen>
     RoomImageStore.revision.removeListener(_onRoomImagesChanged);
     ConnectionMutationBarrier.removeListener(_onAccountChanged);
     _conversationPoll?.cancel();
+    _invalidateRoomReads();
     _roomNavigation = null;
     _roomStateVersion++;
     _roomKanban?.dispose();
@@ -5997,6 +6015,8 @@ class _BotRoomScreenState extends State<BotRoomScreen>
     )) {
       return;
     }
+    _invalidateRoomReads();
+    _acceptedMessages.clear();
     _pane?.invalidate();
     _target = null;
     _conversationRequest++;
@@ -6033,6 +6053,7 @@ class _BotRoomScreenState extends State<BotRoomScreen>
   Future<WorkspaceTarget> _bound() async {
     final existing = _target;
     if (existing != null && existing.isCurrent) return existing;
+    _invalidateRoomDetails();
     _caps = null;
     _driver = null;
     _roomNavigation = null;
@@ -6057,7 +6078,62 @@ class _BotRoomScreenState extends State<BotRoomScreen>
     return bound;
   }
 
-  Future<void> _load() async {
+  Future<void>? _roomLoad;
+  Object? _roomStatusLoad;
+  Future<void>? _roomStatusResult;
+  bool _roomLoadQueued = false;
+  Object? _roomDetailsLoad;
+  int _roomReadEpoch = 0;
+  final Map<String, RoomLogEvent> _acceptedMessages = {};
+  bool _roomCapabilitiesPending = true;
+
+  void _invalidateRoomDetails() {
+    _roomReadEpoch++;
+    _roomDetailsLoad = null;
+    _roomCapabilitiesPending = true;
+  }
+
+  void _invalidateRoomReads() {
+    _invalidateRoomDetails();
+    _roomStatusLoad = null;
+    _roomStatusResult = null;
+    _roomStateVersion++;
+    _roomLoad = null;
+    _roomLoadQueued = false;
+  }
+
+  void _takeConversationLog(RoomLog log) {
+    _log = log.events;
+    for (final event in log.events) {
+      _acceptedMessages.remove(event.eventId);
+    }
+    _historyHasOlder =
+        !_historyBeginningReached && _log.isNotEmpty && _log.first.seq > 1;
+    _historyHasNewer = log.hasMore;
+  }
+
+  // First-open, explicit Refresh, post-send and scheduled reads share a flight.
+  // Keep one trailing demand rather than invalidating a useful slow response.
+  Future<void> _load() {
+    final active = _roomLoad;
+    if (active != null) {
+      _roomLoadQueued = true;
+      return active;
+    }
+    late final Future<void> flight;
+    flight = _loadConversation().whenComplete(() {
+      if (!identical(_roomLoad, flight)) return;
+      _roomLoad = null;
+      if (_roomLoadQueued) {
+        _roomLoadQueued = false;
+        _roomRefresher?.notify();
+      }
+    });
+    _roomLoad = flight;
+    return flight;
+  }
+
+  Future<void> _loadConversation() async {
     if (_jumpingLatest ||
         _explicitLatestLayoutRequest == _conversationRequest ||
         _loadingOlder ||
@@ -6069,28 +6145,24 @@ class _BotRoomScreenState extends State<BotRoomScreen>
     final owner = widget.owner;
     final roomId = widget.room.roomId;
     final account = _account;
-    int? stateVersion;
+    Object? readAuthority;
     bool current() =>
         mounted &&
         _appActive &&
         request == _conversationRequest &&
-        (stateVersion == null || stateVersion == _roomStateVersion) &&
+        (readAuthority == null ||
+            readAuthority == _transcriptAuthorityOf(_room)) &&
         identical(owner, widget.owner) &&
         roomId == widget.room.roomId &&
         ConnectionMutationBarrier.isCurrent(widget.route.connectionId, account);
-    var observedState = false;
     final follow = _followConversation;
     try {
       final target = await _bound();
       if (!current() || !_owns(target)) return;
-      stateVersion = ++_roomStateVersion;
-      final state = await target.roomState(
-        widget.room.roomId,
-        includeDisbanded: widget.room.disbanded,
-      );
-      if (!current() || !_owns(target)) return;
-      observedState = true;
-      setState(() => _takeRoomObservation(state));
+      readAuthority = _transcriptAuthorityOf(_room);
+      // Status is an independent, single-flight observation. Readable history
+      // must not wait for retained-task/provenance scans or a status timeout.
+      _loadRoomStatus(target);
       final log = await readRoomConversation(
         read: (since, limit) =>
             target.roomLog(widget.room.roomId, sinceSeq: since, limit: limit),
@@ -6098,115 +6170,99 @@ class _BotRoomScreenState extends State<BotRoomScreen>
         previous: _log,
       );
       if (!current() || !_owns(target)) return;
-      RoomCapabilities? caps = _caps;
+      setState(() {
+        _takeConversationLog(log);
+        _loading = false;
+        _error = null;
+      });
+      if (follow) _followLatest();
+    } catch (e) {
+      if (!current()) return;
+      setState(() {
+        _loading = false;
+        _error = context.sharedL10n.ng_bots_room_load_failed(
+          context.sharedL10n.ng_bots_room_unknown,
+        );
+      });
+    }
+  }
+
+  void _loadRoomStatus(WorkspaceTarget target) {
+    if (_roomStatusLoad != null) return;
+    final token = _roomStatusLoad = Object();
+    final roomId = widget.room.roomId;
+    final version = ++_roomStateVersion;
+    bool current() =>
+        _owns(target) &&
+        _appActive &&
+        widget.room.roomId == roomId &&
+        version == _roomStateVersion &&
+        identical(_roomStatusLoad, token);
+    _roomStatusResult = () async {
       try {
-        caps = await target.roomCapabilities(roomId: widget.room.roomId);
+        final state = await target.roomState(
+          roomId,
+          includeDisbanded: widget.room.disbanded,
+        );
+        if (!current()) return;
+        final changedAuthority =
+            _transcriptAuthorityOf(_room) != _transcriptAuthorityOf(state.room);
+        setState(() {
+          _takeRoomObservation(state);
+          _context = state.context;
+        });
+        _loadRoomDetails(target, state);
+        // Re-read an older transcript only when authority changes, not on
+        // every ordinary status completion.
+        if (changedAuthority) _roomRefresher?.notify();
       } catch (_) {
-        // Optional here; settings screen reloads capabilities too.
+        if (!current()) return;
+        setState(() => _roomObservationFailed = true);
+      } finally {
+        if (identical(_roomStatusLoad, token)) _roomStatusLoad = null;
       }
-      if (!current() || !_owns(target)) return;
-      var roster = _roster;
-      if (roster.isEmpty) {
-        try {
-          final fetched = await target.botRoster(includeSessions: false);
-          if (_owns(target)) roster = fetched.profiles;
-        } catch (_) {
-          // Optional: unknown members fall back to default god medallion.
-        }
-      }
-      if (!current() || !_owns(target)) return;
-      final coordinator = CrossMachineRoomCoordinator(
-        homeConnection: widget.connection,
-        openPeerSession: widget.openPeerSession,
-      );
-      RoomMigrationRecord? migrationRecord;
-      String? migrationLoadError;
+    }();
+  }
+
+  void _loadRoomDetails(WorkspaceTarget target, RoomReadResult state) {
+    if (_roomDetailsLoad != null) return;
+    final token = _roomDetailsLoad = Object();
+    final epoch = _roomReadEpoch;
+    bool current() => _owns(target) && _appActive && epoch == _roomReadEpoch;
+    unawaited(() async {
       try {
-        migrationRecord = await coordinator.loadMigrationForReplacementRoom(
-          homeTarget: target,
-          replacementRoomId: state.room.roomId,
-        );
-      } on RoomMigrationStorageException {
-        if (mounted) {
-          migrationLoadError =
-              context.sharedL10n.ng_h1mg_room_migration_storage_failed;
-        }
-      } on RoomMigrationCredentialIdentityException {
-        if (mounted) {
-          migrationLoadError =
-              context.sharedL10n.ng_h1mg_room_migration_identity_unavailable;
-        }
-      }
-      if (!current() || !_owns(target)) return;
-      MigrationReplacementReadiness? migrationReadiness;
-      MigrationOriginalCheck? migrationOriginalCheck;
-      String? migrationOriginalError;
-      String? completedMigrationBanner;
-      if (migrationRecord != null) {
-        final loadedMigration = migrationRecord;
-        migrationReadiness = evaluateReplacementReadiness(
-          loadedMigration,
-          state,
-        );
+        RoomCapabilities? caps = _caps;
         try {
-          final reconciled = await coordinator.reconcileMigrationOnLoad(
-            homeTarget: target,
-            replacementState: state,
-            record: loadedMigration,
-          );
-          if (!current() || !_owns(target)) return;
-          if (reconciled.reconciledCompleted) {
-            if (mounted) {
-              completedMigrationBanner = context.sharedL10n
-                  .ng_h1mg_room_migration_completed_banner(
-                    loadedMigration.originalRoomName,
-                  );
-            }
-            migrationRecord = null;
-            migrationReadiness = null;
-            migrationOriginalCheck = null;
-          } else {
-            migrationRecord = reconciled.record ?? loadedMigration;
-            migrationOriginalCheck = reconciled.originalCheck;
-          }
-        } on RoomMigrationStorageException {
-          if (!current() || !_owns(target)) return;
-          if (mounted) {
-            migrationOriginalError =
-                context.sharedL10n.ng_h1mg_room_migration_storage_failed;
-          }
-        } on RoomMigrationCredentialIdentityException {
-          if (!current() || !_owns(target)) return;
-          if (mounted) {
-            migrationOriginalError =
-                context.sharedL10n.ng_h1mg_room_migration_identity_unavailable;
-          }
-        } on WorkspaceException catch (e) {
-          if (!current() || !_owns(target)) return;
-          if (mounted) {
-            migrationOriginalError = context.sharedL10n
-                .ng_h1mg_room_migration_original_probe_failed(
-                  loadedMigration.originalRoomName,
-                  e.reason.name,
-                );
-          }
-        } catch (e) {
-          if (!current() || !_owns(target)) return;
-          if (mounted) {
-            migrationOriginalError = context.sharedL10n
-                .ng_h1mg_room_migration_original_probe_failed(
-                  loadedMigration.originalRoomName,
-                  '$e',
-                );
+          caps = await target.roomCapabilities(roomId: widget.room.roomId);
+        } catch (_) {
+          // Optional here; settings screen reloads capabilities too.
+        }
+        if (!current() || !_owns(target)) return;
+        setState(() {
+          _caps = caps;
+          _roomCapabilitiesPending = false;
+          _syncRoomKanban();
+        });
+        var roster = _roster;
+        if (roster.isEmpty) {
+          try {
+            final fetched = await target.botRoster(includeSessions: false);
+            if (_owns(target)) roster = fetched.profiles;
+          } catch (_) {
+            // Optional: unknown members fall back to default god medallion.
           }
         }
-      }
-      RoomMigrationRecord? outgoingMigration;
-      if (migrationRecord == null && migrationLoadError == null) {
+        if (!current() || !_owns(target)) return;
+        final coordinator = CrossMachineRoomCoordinator(
+          homeConnection: widget.connection,
+          openPeerSession: widget.openPeerSession,
+        );
+        RoomMigrationRecord? migrationRecord;
+        String? migrationLoadError;
         try {
-          outgoingMigration = await coordinator.loadMigrationForOriginalRoom(
+          migrationRecord = await coordinator.loadMigrationForReplacementRoom(
             homeTarget: target,
-            originalRoomId: state.room.roomId,
+            replacementRoomId: state.room.roomId,
           );
         } on RoomMigrationStorageException {
           if (mounted) {
@@ -6220,46 +6276,116 @@ class _BotRoomScreenState extends State<BotRoomScreen>
           }
         }
         if (!current() || !_owns(target)) return;
+        MigrationReplacementReadiness? migrationReadiness;
+        MigrationOriginalCheck? migrationOriginalCheck;
+        String? migrationOriginalError;
+        String? completedMigrationBanner;
+        if (migrationRecord != null) {
+          final loadedMigration = migrationRecord;
+          migrationReadiness = evaluateReplacementReadiness(
+            loadedMigration,
+            state,
+          );
+          try {
+            final reconciled = await coordinator.reconcileMigrationOnLoad(
+              homeTarget: target,
+              replacementState: state,
+              record: loadedMigration,
+            );
+            if (!current() || !_owns(target)) return;
+            if (reconciled.reconciledCompleted) {
+              if (mounted) {
+                completedMigrationBanner = context.sharedL10n
+                    .ng_h1mg_room_migration_completed_banner(
+                      loadedMigration.originalRoomName,
+                    );
+              }
+              migrationRecord = null;
+              migrationReadiness = null;
+              migrationOriginalCheck = null;
+            } else {
+              migrationRecord = reconciled.record ?? loadedMigration;
+              migrationOriginalCheck = reconciled.originalCheck;
+            }
+          } on RoomMigrationStorageException {
+            if (!current() || !_owns(target)) return;
+            if (mounted) {
+              migrationOriginalError =
+                  context.sharedL10n.ng_h1mg_room_migration_storage_failed;
+            }
+          } on RoomMigrationCredentialIdentityException {
+            if (!current() || !_owns(target)) return;
+            if (mounted) {
+              migrationOriginalError = context
+                  .sharedL10n
+                  .ng_h1mg_room_migration_identity_unavailable;
+            }
+          } on WorkspaceException catch (e) {
+            if (!current() || !_owns(target)) return;
+            if (mounted) {
+              migrationOriginalError = context.sharedL10n
+                  .ng_h1mg_room_migration_original_probe_failed(
+                    loadedMigration.originalRoomName,
+                    e.reason.name,
+                  );
+            }
+          } catch (e) {
+            if (!current() || !_owns(target)) return;
+            if (mounted) {
+              migrationOriginalError = context.sharedL10n
+                  .ng_h1mg_room_migration_original_probe_failed(
+                    loadedMigration.originalRoomName,
+                    '$e',
+                  );
+            }
+          }
+        }
+        RoomMigrationRecord? outgoingMigration;
+        if (migrationRecord == null && migrationLoadError == null) {
+          try {
+            outgoingMigration = await coordinator.loadMigrationForOriginalRoom(
+              homeTarget: target,
+              originalRoomId: state.room.roomId,
+            );
+          } on RoomMigrationStorageException {
+            if (mounted) {
+              migrationLoadError =
+                  context.sharedL10n.ng_h1mg_room_migration_storage_failed;
+            }
+          } on RoomMigrationCredentialIdentityException {
+            if (mounted) {
+              migrationLoadError = context
+                  .sharedL10n
+                  .ng_h1mg_room_migration_identity_unavailable;
+            }
+          }
+          if (!current() || !_owns(target)) return;
+        }
+        if (!current() || !_owns(target)) return;
+        setState(() {
+          _roster = roster;
+          _migrationRecord = migrationRecord;
+          _migrationReadiness = migrationReadiness;
+          _migrationOriginalCheck = migrationOriginalCheck;
+          _migrationOriginalCheckError = migrationOriginalError;
+          _outgoingMigrationRecord = outgoingMigration;
+          if (migrationLoadError != null) {
+            _actionError = migrationLoadError;
+          }
+          if (completedMigrationBanner != null) {
+            _banner = completedMigrationBanner;
+            _migrationActionError = null;
+          } else if (migrationRecord == null) {
+            _migrationActionError = null;
+          }
+        });
+        unawaited(_loadAvatars(target, roster));
+      } catch (_) {
+        // Detail failures do not invalidate a successfully read conversation.
+      } finally {
+        if (identical(_roomDetailsLoad, token)) _roomDetailsLoad = null;
       }
-      if (!current() || !_owns(target)) return;
-      setState(() {
-        _context = state.context;
-        _caps = caps;
-        _syncRoomKanban();
-        _log = log.events;
-        _historyHasOlder =
-            !_historyBeginningReached && _log.isNotEmpty && _log.first.seq > 1;
-        _historyHasNewer = log.hasMore;
-        _roster = roster;
-        _migrationRecord = migrationRecord;
-        _migrationReadiness = migrationReadiness;
-        _migrationOriginalCheck = migrationOriginalCheck;
-        _migrationOriginalCheckError = migrationOriginalError;
-        _outgoingMigrationRecord = outgoingMigration;
-        if (migrationLoadError != null) {
-          _actionError = migrationLoadError;
-        }
-        if (completedMigrationBanner != null) {
-          _banner = completedMigrationBanner;
-          _migrationActionError = null;
-        } else if (migrationRecord == null) {
-          _migrationActionError = null;
-        }
-        _loading = false;
-        _error = null;
-      });
-      if (follow) _followLatest();
-      unawaited(_loadAvatars(target, roster));
-    } catch (e) {
-      if (!current()) return;
-      setState(() {
-        if (!observedState) _roomObservationFailed = true;
-        _loading = false;
-        _error = context.sharedL10n.ng_bots_room_load_failed(
-          context.sharedL10n.ng_bots_room_unknown,
-        );
-      });
-    }
+    }());
   }
 
   Future<void> _loadAvatars(
@@ -6570,12 +6696,29 @@ class _BotRoomScreenState extends State<BotRoomScreen>
   );
 
   bool get _sendCapabilityBlocked =>
-      _caps != null && (!_caps!.driver || !_caps!.supports('groups.send'));
+      !_roomObservationFresh ||
+      _roomCapabilitiesPending ||
+      (_caps != null && (!_caps!.driver || !_caps!.supports('groups.send')));
 
   Future<void> _recheckSend() async {
     final target = _target;
     if (target == null || !_owns(target) || _sending) return;
+    final joined = _roomLoad != null;
+    final joinedStatus = _roomStatusLoad != null;
     await _load(); // Read only. Absence from a log page never proves non-admission.
+    if (!_owns(target)) return;
+    // Paging/layout may make the transcript load a no-op. Still request a
+    // current status rather than waiting on an invalidated lifecycle future.
+    _loadRoomStatus(target);
+    await _roomStatusResult;
+    if (!_owns(target)) return;
+    // A recheck must observe a physical read started after the gesture, not
+    // merely join a response that was already in flight before it.
+    if (joined) await _load();
+    if (joinedStatus && _owns(target)) {
+      _loadRoomStatus(target);
+      await _roomStatusResult;
+    }
     if (!_owns(target)) return;
     setState(() => _sendNeedsRecheck = false);
   }
@@ -6620,6 +6763,16 @@ class _BotRoomScreenState extends State<BotRoomScreen>
     try {
       await target.roomSend(roomId, payload, eventId: eventId);
       if (!current()) return;
+      // This is receipt-confirmed presentation, NOT a synthetic durable log
+      // row. Keep it outside cursor/paging/activity authority until the exact
+      // event ID appears in canonical history. Never infer a sequence number.
+      _acceptedMessages[eventId] = RoomLogEvent(
+        seq: 0,
+        eventId: eventId,
+        kind: 'message.user',
+        actorKind: 'user',
+        payload: {...payload, 'thread_id': eventId},
+      );
       // Also compare content, protecting programmatic edits while a reply is held.
       if (_messageInput.text.trim() == text &&
           jsonEncode(<String, dynamic>{
@@ -6641,7 +6794,11 @@ class _BotRoomScreenState extends State<BotRoomScreen>
         _sending = false;
       });
       _followConversation = true;
-      await _load();
+      final refresh = _load();
+      // Schedule after _load has allocated its request generation, so the
+      // receipt-confirmed bubble is visible even while that read is held.
+      _followLatest();
+      await refresh;
     } catch (e) {
       if (!current()) return;
       final refusal = e is RoomRefusal ? e : null;
@@ -6797,7 +6954,12 @@ class _BotRoomScreenState extends State<BotRoomScreen>
           live.reference.identity == shown.reference.identity;
     }
 
-    final visibleEvents = _log
+    final acceptedEvents = _acceptedMessages.values
+        .where(
+          (accepted) => !_log.any((event) => event.eventId == accepted.eventId),
+        )
+        .toList();
+    final visibleEvents = <RoomLogEvent>[..._log, ...acceptedEvents]
         .where((event) => !_hideIdle || !isGroupIdleEvent(event))
         .where(
           (ev) =>
@@ -6810,6 +6972,12 @@ class _BotRoomScreenState extends State<BotRoomScreen>
               ev.kind == 'authority.claimed',
         )
         .toList();
+    Widget loadNewer() => TextButton.icon(
+      key: const Key('room-load-newer'),
+      onPressed: _load,
+      icon: const Icon(Icons.arrow_downward),
+      label: Text(l.load_more),
+    );
     return _BotRoomLayout(
       embedded: widget.onOpenChats != null,
       appBar: AppBar(
@@ -7087,6 +7255,13 @@ class _BotRoomScreenState extends State<BotRoomScreen>
                               ),
                             ),
                           for (final ev in visibleEvents) ...[
+                            // Keep the missing-history boundary BEFORE the
+                            // receipt-confirmed tail, not after it: these rows
+                            // must never look adjacent to an older window.
+                            if (_historyHasNewer &&
+                                acceptedEvents.isNotEmpty &&
+                                identical(ev, acceptedEvents.first))
+                              loadNewer(),
                             if (ev.isBoundedActivity &&
                                 pauses.containsKey(ev.seq))
                               RoomPausedDiscussionCard(
@@ -7122,18 +7297,17 @@ class _BotRoomScreenState extends State<BotRoomScreen>
                               RoomAttachmentStrip(
                                 attachments: ev.attachments,
                                 busy: _downloading,
-                                canDownload: _canDownloadAttachment,
+                                canDownload:
+                                    !_acceptedMessages.containsKey(
+                                      ev.eventId,
+                                    ) &&
+                                    _canDownloadAttachment,
                                 onDownload: (item) =>
                                     unawaited(_downloadAttachment(item)),
                               ),
                           ],
-                          if (_historyHasNewer)
-                            TextButton.icon(
-                              key: const Key('room-load-newer'),
-                              onPressed: _load,
-                              icon: const Icon(Icons.arrow_downward),
-                              label: Text(l.load_more),
-                            ),
+                          if (_historyHasNewer && acceptedEvents.isEmpty)
+                            loadNewer(),
                           if (pendingActions.isNotEmpty) ...[
                             const SizedBox(height: 12),
                             Text(
@@ -7307,7 +7481,8 @@ class _BotRoomScreenState extends State<BotRoomScreen>
                             ],
                             const SizedBox(height: 8),
                             if (_sendFailure != null ||
-                                _sendCapabilityBlocked) ...[
+                                (!_roomCapabilitiesPending &&
+                                    _sendCapabilityBlocked)) ...[
                               Text(
                                 _sendFailure?.localize(l) ??
                                     localizedRoomSendExplanation(

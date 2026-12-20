@@ -144,6 +144,76 @@ void main() {
   );
 
   testWidgets(
+    'validated LCM preview is a collapsed Summary, never human input, in both modes',
+    (tester) async {
+      const first =
+          '[Session Arc Summary (d1, node 51)]\nSynthetic first context.\n[Expand for details: first]';
+      const preview =
+          '$first\n\n---\n\n[Session Arc Summary (d1, node 52)]\nPartial second context';
+      const full = '$preview completed.\n[Expand for details: second]\n';
+      final manager = ConnectionManager(await SharedPreferences.getInstance());
+      final requests = <Uri>[];
+      final gateway = _TestGateway(
+        _conn(),
+        MockClient((request) async {
+          requests.add(request.url);
+          return http.Response(
+            jsonEncode({
+              'session_id': 's1',
+              'message': {'id': 40, 'role': 'user', 'content': full},
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+      final chat = NgChatController(gateway, sessionId: 's1');
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        chat.dispose();
+        gateway.dispose();
+        await tester.pump(const Duration(seconds: 21));
+        verboseModeEnabled.value = false;
+      });
+      chat.debugApplyHistory([
+        {
+          'id': 40,
+          'role': 'user',
+          'content': preview,
+          'content_truncated': true,
+        },
+      ], resolveLcmPreviews: true);
+      await tester.pumpWidget(
+        _wrapNg(
+          manager: manager,
+          gateway: gateway,
+          child: NgChatView(chat: chat),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(chat.items.whereType<NgUserItem>(), isEmpty);
+      expect(find.text(preview), findsNothing);
+      expect(find.text(full), findsNothing);
+      // LCM has its own existing Summary presentation, including quiet mode;
+      // preserve that policy rather than inventing a new visibility toggle.
+      expect(find.text('Summary'), findsOneWidget);
+      verboseModeEnabled.value = true;
+      await tester.pumpAndSettle();
+      expect(find.text('Summary'), findsOneWidget);
+      expect(find.text(full), findsNothing);
+      await tester.tap(find.text('Summary'));
+      await tester.pumpAndSettle();
+      expect(find.text(full), findsOneWidget);
+      expect(chat.items.whereType<NgUserItem>(), isEmpty);
+      expect(
+        requests.where((uri) => uri.path.endsWith('/messages/40')),
+        hasLength(1),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'NgSettingsPage exposes verbose_mode and session_sources with zero network calls and live NgChatView sync',
     (tester) async {
       SharedPreferences.setMockInitialValues({'verbose_mode': false});
@@ -251,14 +321,24 @@ void main() {
       await tester.pump();
 
       expect(find.text('Detailed internal reasoning step'), findsOneWidget);
+      // Tools stay one collapsed line even in verbose; one tap opens the
+      // batch, and verbose then shows each call's detail.
+      final group = find.byKey(const ValueKey('ng-tools-group-a1'));
+      expect(group, findsOneWidget);
+      expect(find.text('read_file'), findsNothing);
+      await tester.tap(find.text('Used read_file'));
+      await tester.pump();
       expect(find.text('read_file'), findsOneWidget);
       expect(find.text('/secret/private/path.env'), findsOneWidget);
       expect(find.text('TOP_SECRET=1'), findsOneWidget);
       expect(find.text('Background system details'), findsOneWidget);
       expect(find.byKey(const ValueKey('ng-verbose-meta-a1')), findsOneWidget);
 
-      // Turning verbose back off collapses and hides raw private args again.
+      // Turning verbose back off hides raw private args again; folding the
+      // batch the reader opened hides its calls.
       await VerboseModePreferenceStore.setEnabled(false, prefs: prefs);
+      await tester.pump();
+      await tester.tap(find.text('Used read_file'));
       await tester.pump();
       expect(find.text('Detailed internal reasoning step'), findsNothing);
       expect(find.text('read_file'), findsNothing);

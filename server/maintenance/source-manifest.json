@@ -3,9 +3,9 @@
   "base": "750c82d8c6ea29fe0d431cd71d4baef86692eb64",
   "checkout_base": "750c82d8c6ea29fe0d431cd71d4baef86692eb64",
   "file_baseline_source": "564bda68b45727d59f9aff3aab05787b59f43994",
-  "source": "3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e",
-  "payload_sha256": "d01c7c5307036725aed8947320c50a1080a9d6a757b25403d2cd93b6a5ba4fd5",
-  "runner_sha256": "fa50865f8d10fbcadb7657e76d50179c7b7ad9112cd67c93eb6674b8d97dd912",
+  "source": "fae0a6cf6effe42d34a2fd57746ce79f803e2bed",
+  "payload_sha256": "e275df31e5e88219fcecdc5a5b001da47e4b2c76534701bf61579d3dbe7a8572",
+  "runner_sha256": "c20e1363497f711f0cef93f171eff9f8f8ab40a0e9c40ae662799074787f7612",
   "published": false,
   "features": [
     "kanban_completion_handoff_v1",
@@ -92,15 +92,23 @@
   "files": {
     "gateway/hosted_room_context.py": {
       "old": "dc79884045b080efb7c26ed2dbf52288b5711af0f7990a96650445441a7ba468",
-      "new": "69f0819cac5664ca11a95c1cd00ecd296179e831a69b2a9a11d12b2f1bc54a0d"
+      "new": "2b5229018cdfb3a57de4e3d0550d8792fedaf989231511cd601c6e541bb3b364"
+    },
+    "gateway/hosted_room_driver.py": {
+      "old": "e9eae499b97ede95abada67017374beb7c70d2cbaea5c45b01376322ec644fe7",
+      "new": "f74bd82908eeb8ba6c470325e44a2859d5d2879d17bb90e15f2bcef5e691f314"
     },
     "gateway/hosted_room_kanban_workers.py": {
       "old": null,
-      "new": "4bbc9f0fdac10e4438c098830d76f70827a473e36a37ffab711da0a8dd8209c5"
+      "new": "5fafe2aeec7043313f0d719bf7dcfa59dee3d2c93e7c296e04a1e10a85376ef7"
     },
     "gateway/hosted_room_observation.py": {
       "old": null,
-      "new": "f0d5148a0eca07c4109480623671ccfcd5910925c78d6b5e4acba12d5b642403"
+      "new": "3b1203ce0f371660434508d81028f350f4d9d9e5091947cf2ca6ba477c00a134"
+    },
+    "gateway/hosted_room_policy_checkpoint.py": {
+      "old": "da8f42924a4b8ae54d3fd39248ebad3d80fc2014e9c5b50a146e6acc8a311471",
+      "new": "20048c1e714c24bd54378daad2bae26226a6b0c489151e11b254374259275405"
     },
     "gateway/hosted_rooms.py": {
       "old": "6737704b1d218e03b580ee3581ccaded9eb9d1ed2a66ff9db0eadb2193a39a67",
@@ -134,6 +142,22 @@
       "old": null,
       "new": "de71c1833cebb5cc76f3b82206a0510ab89a8856f8a8c4bb175f20f5cf178436"
     },
+    "persistence/gateway/hosted_rooms.py": {
+      "old": "8cb9fa4fdaaf1a94acadd1d2ab3f0323e8230bd5fa74d6dce2093388d1aa62d6",
+      "new": "6bfe9862cb048c8b9d4a1132aaaf64661562184df8fc41a9df3a2cb773efc9e1"
+    },
+    "persistence/sqlite/gateway/hosted_room_driver.py": {
+      "old": "c9c918e7404678061137e8a0f591e874a7eaf4883655c584b697dc5534acf086",
+      "new": "e112b755a67bc51d46105268135b8c1ab17f2710b5cab15e8e834e3809b95fdc"
+    },
+    "persistence/sqlite/gateway/hosted_room_policy.py": {
+      "old": "ba8a5b9970bf379fd73cecc1755f0c3685b7bfd4564de46eaa83d529ac09e544",
+      "new": "cd3004e313504504f412f4890f483184599f06a9de07fa98b61675771bc247ae"
+    },
+    "persistence/sqlite/gateway/hosted_rooms.py": {
+      "old": "182ffa59fcf64310b70495e669174bafb072f60ccab7877c5fa2dbaef4cdfa9c",
+      "new": "ff4f97d415ff4858cedcbf8837eaa2948d56cae6685257edcf4dda48a457481d"
+    },
     "plugins/kanban/dashboard/attachment_stream.py": {
       "old": null,
       "new": "64fb763798e70b7ead8f88909638dfb8f8ed95baabc501ea44040dcfaefbeb83"
@@ -156,11 +180,15 @@
     },
     "tui_gateway/hosted_room_driver.py": {
       "old": "aef5a1f6458152925bf783957e02dc1fbacb4ff5f60cea5a5b94c62603879b62",
-      "new": "b5a6fc4e06ac8352d952bd6f0137e563c1e34df132da5f35a006e012c34242a4"
+      "new": "7beb331fccd4f240b3ab5aca46dbaad2266ba0469ed305cdd8c766fefef0d9ba"
+    },
+    "tui_gateway/hosted_room_router_call.py": {
+      "old": "6afb46df3d7b6edb17aca435d3bd12f03583b08746ab33da6b0db03a933c9c3b",
+      "new": "3ea8209b14b3e59aa0552ec01a5d2f685c01bdf81b53bae0ed895c97ee3abf88"
     },
     "tui_gateway/hosted_room_service.py": {
       "old": "feeec4f1ff4b022f1feaa73f014f16001f8f32c0f416e161e6c101dc9730504f",
-      "new": "0d9b76a90ac1f9b519bd089c99ee0ed1371780f26f6581baf05edca2a667d664"
+      "new": "24316093421137054fa8bb8a6b0b54c06aca2761afb1188509f9b97689c4e9bc"
     }
   }
 }

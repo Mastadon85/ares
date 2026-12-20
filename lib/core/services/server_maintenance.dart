@@ -9,6 +9,9 @@ import 'package:uuid/uuid.dart';
 import 'managed_server_installer.dart';
 import 'server_maintenance_release.dart';
 import 'server_maintenance_payload.dart';
+import 'server_maintenance_selection.dart';
+
+export 'server_maintenance_selection.dart';
 
 enum MaintenanceOperation {
   inspect,
@@ -247,6 +250,7 @@ class MaintenancePendingAction {
     this.voicePid,
     this.voiceRestoreOrigin,
     this.queue,
+    this.selection,
   });
 
   final String action;
@@ -266,6 +270,7 @@ class MaintenancePendingAction {
   final int? voicePid;
   final String? voiceRestoreOrigin;
   final MaintenanceQueueStatus? queue;
+  final MaintenanceSelection? selection;
 
   bool get isDifferentRelease =>
       source != maintenanceSource || payload != maintenancePayloadSha256;
@@ -284,6 +289,7 @@ class MaintenancePendingAction {
     voicePid: voicePid,
     hostIdentity: hostIdentity,
     queue: queue,
+    selection: selection,
   );
 }
 
@@ -304,6 +310,7 @@ class MaintenanceReceipt {
     this.queueEligible = false,
     this.voiceQueueEligible = false,
     this.queue,
+    this.selection,
   });
   final String action;
   final MaintenanceState state;
@@ -320,6 +327,7 @@ class MaintenanceReceipt {
   final bool queueEligible;
   final bool voiceQueueEligible;
   final MaintenanceQueueStatus? queue;
+  final MaintenanceSelection? selection;
 
   MaintenanceReceipt copyWith({
     MaintenanceState? state,
@@ -336,6 +344,7 @@ class MaintenanceReceipt {
     bool? queueEligible,
     bool? voiceQueueEligible,
     MaintenanceQueueStatus? queue,
+    MaintenanceSelection? selection,
   }) => MaintenanceReceipt(
     action,
     state ?? this.state,
@@ -352,6 +361,7 @@ class MaintenanceReceipt {
     queueEligible: queueEligible ?? this.queueEligible,
     voiceQueueEligible: voiceQueueEligible ?? this.voiceQueueEligible,
     queue: queue ?? this.queue,
+    selection: selection ?? this.selection,
   );
 
   static final _reasonRe = RegExp(r'^[a-z0-9_]{1,64}$');
@@ -364,6 +374,7 @@ class MaintenanceReceipt {
     String expectedPayload = maintenancePayloadSha256,
     String expectedBase = maintenanceBase,
     bool allowInspect = false,
+    MaintenanceSelection? expectedSelection,
   }) {
     final data = jsonDecode(text) as Map<String, dynamic>;
     if (data['schema'] != 1 ||
@@ -371,6 +382,25 @@ class MaintenanceReceipt {
         data['source'] != expectedSource ||
         data['payload'] != expectedPayload) {
       throw const FormatException('receipt_mismatch');
+    }
+    final selection = MaintenanceSelection.fromReceipt(data);
+    final legacyRootBase =
+        expectedSource == maintenancePriorSource &&
+        expectedPayload == maintenancePriorPayloadSha256 &&
+        expectedBase == maintenanceCheckoutBase;
+    if ((!allowInspect &&
+            data['file_baseline_source'] != null &&
+            data['file_baseline_source'] != expectedBase) ||
+        (expectedSelection == null &&
+            expectedBase != maintenanceBase &&
+            !legacyRootBase)) {
+      throw const FormatException('predecessor_binding_changed');
+    }
+    if (expectedSelection != null &&
+        (expectedBase != expectedSelection.source ||
+            selection == null ||
+            !expectedSelection.matches(selection))) {
+      throw const FormatException('predecessor_binding_changed');
     }
     final rawReason = data['reason'];
     final parsedReason = rawReason is String && _reasonRe.hasMatch(rawReason)
@@ -472,6 +502,7 @@ class MaintenanceReceipt {
         queueEligible: queueEligible,
         voiceQueueEligible: voiceQueueEligible,
         queue: parsedQueue,
+        selection: selection,
       );
     }
 
@@ -562,6 +593,7 @@ class MaintenanceReceipt {
       voiceState: voiceState,
       voicePid: voicePid,
       queue: parsedQueue,
+      selection: selection,
     );
   }
 }
@@ -571,8 +603,9 @@ abstract interface class MaintenanceChannel {
     MaintenanceOperation operation,
     String action,
     List<int> runner,
-    void Function() check,
-  );
+    void Function() check, {
+    String? expectedBindingDigest,
+  });
   void close();
 }
 
@@ -603,16 +636,21 @@ class MaintenanceSsh implements MaintenanceChannel {
     MaintenanceOperation operation,
     String action,
     List<int> runner,
-    void Function() check,
-  ) async {
+    void Function() check, {
+    String? expectedBindingDigest,
+  }) async {
     if (!RegExp(
       r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
     ).hasMatch(action)) {
       throw const FormatException('invalid_action');
     }
     check();
+    if (expectedBindingDigest != null &&
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(expectedBindingDigest)) {
+      throw const FormatException('invalid_binding_digest');
+    }
     final session = await connection.client.execute(
-      'PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin python3 - ${operation.name} $action',
+      'PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin python3 - ${operation.name} $action${expectedBindingDigest == null ? '' : ' $expectedBindingDigest'}',
     );
     try {
       check();
@@ -775,6 +813,11 @@ class ServerMaintenanceController {
       }
       final uncertain =
           data['uncertain'] == true || parsedState == MaintenanceState.unknown;
+      final selection = MaintenanceSelection.fromJson(data['selection']);
+      if (data['selection'] != null &&
+          (selection == null || data['base'] != selection.source)) {
+        throw const FormatException('predecessor_binding_changed');
+      }
       return MaintenancePendingAction(
         action: action,
         state: uncertain ? MaintenanceState.unknown : parsedState,
@@ -787,6 +830,7 @@ class ServerMaintenanceController {
             ? data['payload'] as String
             : maintenancePayloadSha256,
         base: data['base'] is String ? data['base'] as String : maintenanceBase,
+        selection: selection,
         hostIdentity: identity,
         sshHost: sshHost,
         sshPort: sshPort,
@@ -1027,14 +1071,32 @@ class ServerMaintenanceController {
           operation != MaintenanceOperation.receipt &&
           operation != MaintenanceOperation.reconcileVoice &&
           operation != MaintenanceOperation.renew;
+      var selection = prior?['selection'] == null
+          ? null
+          : MaintenanceSelection.fromJson(prior!['selection']);
+      final legacyRootRead =
+          prior != null &&
+          prior['selection'] == null &&
+          prior['base'] == maintenanceCheckoutBase &&
+          prior['source'] == maintenancePriorSource &&
+          prior['payload'] == maintenancePriorPayloadSha256 &&
+          (operation == MaintenanceOperation.receipt ||
+              operation == MaintenanceOperation.renew);
+      if (prior != null &&
+          ((prior['selection'] != null && selection == null) ||
+              (selection != null && prior['base'] != selection.source) ||
+              (selection == null &&
+                  !legacyRootRead &&
+                  (prior['base'] ?? maintenanceBase) != maintenanceBase))) {
+        throw StateError('predecessor_binding_changed');
+      }
       final ledger = <String, dynamic>{
         'identity': host.identity,
         'action': action,
         'source': mutating ? maintenanceSource : prior!['source'],
         'payload': mutating ? maintenancePayloadSha256 : prior!['payload'],
-        'base': mutating
-            ? maintenanceBase
-            : (prior!['base'] ?? maintenanceBase),
+        'base': prior?['base'] ?? maintenanceBase,
+        if (selection != null) 'selection': selection.toJson(),
         'state': mutating ? MaintenanceState.unknown.name : prior!['state'],
         'uncertain': mutating || prior?['uncertain'] == true,
         'operation': mutating ? operation.name : prior!['operation'],
@@ -1058,6 +1120,44 @@ class ServerMaintenanceController {
       _channel = channel;
       try {
         check();
+        if (prior == null && verifiedInspection?.selection != null) {
+          if (verifiedInspection!.hostIdentity != host.identity ||
+              verifiedInspection.state != MaintenanceState.inspected ||
+              verifiedInspection.bindingDigest !=
+                  verifiedInspection.selection!.bindingDigest) {
+            throw StateError('predecessor_binding_changed');
+          }
+          selection = verifiedInspection.selection;
+          ledger['base'] = selection!.source;
+          ledger['selection'] = selection.toJson();
+        } else if (prior == null) {
+          // Observe the exact approved predecessor before recording intent or
+          // dispatching any mutation. Never infer it from active_source.
+          final inspectionAction = const Uuid().v4();
+          final observed = MaintenanceReceipt.parse(
+            await channel.execute(
+              MaintenanceOperation.inspect,
+              inspectionAction,
+              bytes,
+              check,
+            ),
+            inspectionAction,
+            expectedSource: maintenanceSource,
+            expectedPayload: maintenancePayloadSha256,
+            allowInspect: true,
+          );
+          check();
+          selection = observed.selection;
+          if (observed.state != MaintenanceState.inspected ||
+              selection == null ||
+              (verifiedInspection != null &&
+                  verifiedInspection.bindingDigest !=
+                      selection.bindingDigest)) {
+            throw StateError('predecessor_binding_changed');
+          }
+          ledger['base'] = selection.source;
+          ledger['selection'] = selection.toJson();
+        }
         // Connecting/authenticating cannot execute a maintenance operation.
         // Do not create a false uncertain mutation when connection fails.
         // Recheck any journal change during that await, then durably record
@@ -1086,7 +1186,13 @@ class ServerMaintenanceController {
         } else {
           emit(MaintenancePhase.waitingServerResult);
         }
-        final text = await channel.execute(operation, action, bytes, check);
+        final text = await channel.execute(
+          operation,
+          action,
+          bytes,
+          check,
+          expectedBindingDigest: selection?.bindingDigest,
+        );
         check();
         final readingPrior =
             operation == MaintenanceOperation.receipt ||
@@ -1100,9 +1206,8 @@ class ServerMaintenanceController {
           expectedPayload: readingPrior
               ? prior!['payload'] as String
               : maintenancePayloadSha256,
-          expectedBase: readingPrior
-              ? (prior!['base'] as String? ?? maintenanceBase)
-              : maintenanceBase,
+          expectedBase: ledger['base'] as String,
+          expectedSelection: selection,
         );
         if (operation == MaintenanceOperation.renew) {
           final revision =

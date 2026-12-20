@@ -22422,6 +22422,18 @@ class AppLocalizationsKo extends AppLocalizations {
       '내장 Tailscale: 서버의 첫 확인이 실패해도 Ares가 tailnet에서 이 기기의 자리를 유지하므로 다시 시도할 때 새 인증 키가 필요하지 않습니다. Ares가 백그라운드에 있을 때도 연결이 유지되며, 인증 키가 거부되면 그렇게 알려 줍니다.';
 
   @override
+  String get whats_new_557_polish_history =>
+      '채팅 및 기록 다듬기: 짧은 화면에서도 Clarify 응답 작업이 계속 보이고, 토큰 수에 천 단위 구분 기호가 표시되며, 복사 시 목록 기호를 제외합니다. 이전 기록 배너 없이 기록 스크러버가 더 간결해졌으며 도구 묶음과 요약 카드도 깔끔하게 유지됩니다.';
+
+  @override
+  String get whats_new_557_assistant_launch =>
+      '디지털 어시스턴트 바로가기: 기기의 기본 디지털 어시스턴트 앱으로 Ares를 설정하면 시스템 어시스턴트 제스처로 Ares를 바로 열 수 있습니다. 앱만 열리며 자동으로 듣거나 화면을 읽지 않습니다.';
+
+  @override
+  String get whats_new_556_groups_models =>
+      '그룹 채팅은 선택적 세부 정보를 기다리지 않고 열리며, 수락된 메시지는 바로 표시됩니다. 두 선택 방식 모두 사용자 지정 모델 ID를 입력할 수 있습니다. 프로젝트별 채팅, 대기열 첨부 파일 및 설정 백업도 포함됩니다.';
+
+  @override
   String get whats_new_555_reliability =>
       '메시지를 보낸 뒤 바로 다음 초안을 준비하고, 거절 시 더 안전하게 복원할 수 있습니다. 프로세스 보고를 간결하게 표시하고 채팅을 점진적으로 렌더링하며 중복 알림을 줄였습니다. 기존 기능은 모두 유지됩니다.';
 
@@ -22742,4 +22754,19 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get ng_no_project => '프로젝트 없음';
+
+  @override
+  String get ng_custom_model => '사용자 지정 모델';
+
+  @override
+  String get ng_custom_model_hint => '목록에 없는 모델 ID를 사용합니다.';
+
+  @override
+  String get ng_custom_model_provider => '제공자';
+
+  @override
+  String get ng_custom_model_id => '모델 ID';
+
+  @override
+  String get ng_custom_model_use => '모델 사용';
 }

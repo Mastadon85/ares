@@ -23369,6 +23369,18 @@ class AppLocalizationsPl extends AppLocalizations {
       'Wbudowany Tailscale: jeśli pierwsze sprawdzenie serwera się nie powiedzie, Ares zachowuje miejsce tego urządzenia w Twoim tailnecie, więc ponowna próba nie wymaga już nowego klucza uwierzytelniającego. Połączenie działa też, gdy Ares jest w tle, a odrzucony klucz jest teraz wyraźnie zgłaszany.';
 
   @override
+  String get whats_new_557_polish_history =>
+      'Dopracowanie czatu i historii: przyciski odpowiedzi Clarify pozostają widoczne na niskich ekranach, liczby tokenów mają separatory tysięcy, kopiowany tekst pomija znaczniki list, suwak historii jest zgrabniejszy bez banera wcześniejszej historii, a grupy narzędzi i karty podsumowań pozostają przejrzyste.';
+
+  @override
+  String get whats_new_557_assistant_launch =>
+      'Skrót asystenta cyfrowego: możesz ustawić Ares jako domyślną aplikację asystenta cyfrowego urządzenia, aby gest systemowy otwierał Ares. Otwiera tylko aplikację, bez automatycznego nasłuchiwania ani odczytywania ekranu.';
+
+  @override
+  String get whats_new_556_groups_models =>
+      'Czaty grupowe otwierają się bez czekania na opcjonalne szczegóły, a przyjęte wiadomości pojawiają się od razu. W obu selektorach można wpisać własny ID modelu. Także czaty według projektu, załączniki w kolejce i kopia ustawień.';
+
+  @override
   String get whats_new_555_reliability =>
       'Wysyłaj wiadomości i od razu przygotowuj kolejny szkic, z bezpieczniejszym przywracaniem po odmowie. Dyskretniejsze raporty procesów, przyrostowe wyświetlanie czatu i mniej powtarzanych powiadomień; wcześniejsze funkcje pozostają.';
 
@@ -23700,4 +23712,20 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get ng_no_project => 'Brak projektu';
+
+  @override
+  String get ng_custom_model => 'Własny model';
+
+  @override
+  String get ng_custom_model_hint =>
+      'Użyj identyfikatora modelu, którego nie ma na liście.';
+
+  @override
+  String get ng_custom_model_provider => 'Dostawca';
+
+  @override
+  String get ng_custom_model_id => 'Identyfikator modelu';
+
+  @override
+  String get ng_custom_model_use => 'Użyj modelu';
 }
