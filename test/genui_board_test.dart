@@ -505,6 +505,7 @@ void main() {
 
     expect(renderedCityOrder(), ['osaka', 'Tokyo', 'Kyoto']);
 
+    // City cycles ascending -> descending -> clear (back to the order as written).
     await tester.tap(find.text('City'));
     await tester.pumpAndSettle();
     expect(renderedCityOrder(), ['Kyoto', 'osaka', 'Tokyo']);
@@ -513,6 +514,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(renderedCityOrder(), ['Tokyo', 'osaka', 'Kyoto']);
 
+    await tester.tap(find.text('City'));
+    await tester.pumpAndSettle();
+    expect(renderedCityOrder(), ['osaka', 'Tokyo', 'Kyoto']);
+
+    // Cost cycles ascending -> descending -> clear.
     await tester.tap(find.text('Cost'));
     await tester.pumpAndSettle();
     expect(renderedCityOrder(), ['Tokyo', 'Kyoto', 'osaka']);
@@ -521,6 +527,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(renderedCityOrder(), ['osaka', 'Kyoto', 'Tokyo']);
 
+    await tester.tap(find.text('Cost'));
+    await tester.pumpAndSettle();
+    expect(renderedCityOrder(), ['osaka', 'Tokyo', 'Kyoto']);
+
+    // Date cycles ascending -> descending -> clear.
     await tester.tap(find.text('Date'));
     await tester.pumpAndSettle();
     expect(renderedCityOrder(), ['Kyoto', 'osaka', 'Tokyo']);
@@ -528,6 +539,10 @@ void main() {
     await tester.tap(find.text('Date'));
     await tester.pumpAndSettle();
     expect(renderedCityOrder(), ['Tokyo', 'osaka', 'Kyoto']);
+
+    await tester.tap(find.text('Date'));
+    await tester.pumpAndSettle();
+    expect(renderedCityOrder(), ['osaka', 'Tokyo', 'Kyoto']);
 
     expect(tester.takeException(), isNull);
   });

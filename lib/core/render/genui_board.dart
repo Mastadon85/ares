@@ -1084,10 +1084,20 @@ class _SortableTableState extends State<_SortableTable> {
     }
   }
 
+  /// Three-state cycle per column, mirroring the webapp's `nextSort`: a first tap
+  /// sorts the column ascending, a second tap on it sorts descending, and a third
+  /// tap clears the sort back to the order as written. Tapping a different column
+  /// starts that column over at ascending.
   void _onSort(int columnIndex, bool ascending) {
     setState(() {
-      _sortColumnIndex = columnIndex;
-      _sortAscending = ascending;
+      if (columnIndex != _sortColumnIndex) {
+        _sortColumnIndex = columnIndex;
+        _sortAscending = true;
+      } else if (_sortAscending) {
+        _sortAscending = false;
+      } else {
+        _sortColumnIndex = null;
+      }
     });
   }
 
