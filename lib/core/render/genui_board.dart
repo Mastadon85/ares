@@ -504,6 +504,7 @@ class _BoardRenderer {
     }
 
     if (cols.every((col) => col is Map)) {
+      final locale = Localizations.localeOf(context).toString();
       final parsedCols = [
         for (final col in cols.cast<Map>())
           _TableColumn(
@@ -527,7 +528,12 @@ class _BoardRenderer {
                               ? (row['cells'] as Map)[col.id]
                               : row[col.id])
                           : '';
-                  final display = _formatTableCell(rawCell, col, cell);
+                  final display = _formatTableCell(
+                    rawCell,
+                    col,
+                    cell,
+                    locale: locale,
+                  );
                   return _TableCellData(
                     display: display,
                     sortKey: _parseSortKey(rawCell, display, col.kind),
@@ -946,54 +952,63 @@ int _tableFractionDigits(num value) {
   return abs >= 1000 ? 0 : abs >= 100 ? 1 : 2;
 }
 
-String _formatTableNumber(num value) {
-  final format = NumberFormat.decimalPattern()
+String _formatTableNumber(num value, {String? locale}) {
+  final format = NumberFormat.decimalPattern(locale)
     ..minimumFractionDigits = 0
     ..maximumFractionDigits = _tableFractionDigits(value);
   return format.format(value);
 }
 
-String _formatTableCurrency(num value, String unit) {
-  final digits = _tableFractionDigits(value);
+// The web reference (`formatAmount`) recognizes currency symbols plus scale
+// suffixes (e.g. `₹Cr`, `$M`) with `abs >= 1000 ? 0 : scale ? 1 : 2`
+// decimals. Scale-unit suffixes are not yet handled here; ISO currency codes
+// (USD, EUR, …) are an intentional Dart-side extension.
+String _formatTableCurrency(num value, String unit, {String? locale}) {
+  final digits = value.abs() >= 1000 ? 0 : 2;
   final NumberFormat format;
   if (_currencySymbols.contains(unit)) {
-    format = NumberFormat.currency(symbol: unit, decimalDigits: 0)
-      ..minimumFractionDigits = 0
-      ..maximumFractionDigits = digits;
+    format = NumberFormat.currency(
+      locale: locale,
+      symbol: unit,
+      decimalDigits: digits,
+    );
   } else {
     final upper = unit.toUpperCase();
     if (!_currencyCodes.contains(upper)) {
-      return _formatTableNumber(value);
+      return _formatTableNumber(value, locale: locale);
     }
-    format = NumberFormat.simpleCurrency(name: upper, decimalDigits: 0)
-      ..minimumFractionDigits = 0
-      ..maximumFractionDigits = digits;
+    format = NumberFormat.simpleCurrency(
+      locale: locale,
+      name: upper,
+      decimalDigits: digits,
+    );
   }
   return format.format(value);
 }
 
-String _formatTablePercent(num value) {
-  final format = NumberFormat.percentPattern()
-    ..minimumFractionDigits = 0
-    ..maximumFractionDigits = _tableFractionDigits(value);
+String _formatTablePercent(num value, {String? locale}) {
+  final format = NumberFormat.percentPattern(locale)
+    ..minimumFractionDigits = 1
+    ..maximumFractionDigits = 1;
   return format.format(value / 100);
 }
 
 String _formatTableCell(
   Object? rawCell,
   _TableColumn col,
-  String Function(Object?) fallbackText,
-) {
+  String Function(Object?) fallbackText, {
+  String? locale,
+}) {
   final rawValue = rawCell is Map ? rawCell['value'] : rawCell;
   if (rawValue is num && rawValue.isFinite) {
     switch (col.kind) {
       case 'currency':
-        return _formatTableCurrency(rawValue, col.unit);
+        return _formatTableCurrency(rawValue, col.unit, locale: locale);
       case 'percent':
-        return _formatTablePercent(rawValue);
+        return _formatTablePercent(rawValue, locale: locale);
       case 'number':
       case 'bar':
-        return _formatTableNumber(rawValue);
+        return _formatTableNumber(rawValue, locale: locale);
     }
   }
   return fallbackText(rawCell);

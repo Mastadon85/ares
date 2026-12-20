@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hermes_android/core/render/genui_board.dart';
 
@@ -915,8 +916,8 @@ void main() {
 
     expect(tableRows(0), [
       ['1440', r'$1,440', '€1,440', '1,440', '1,440', '12.5%', '1,440', 'Feb 12'],
-      ['Mid', r'$144.5', '€12.35', 'TBD', '144.5', '12%', '144.5', 'Mar 20'],
-      ['Small', r'$12.35', '-€1,440', '–', '12.35', '12.35%', '1,440', 'Apr 1'],
+      ['Mid', r'$144.50', '€12.35', 'TBD', '144.5', '12.0%', '144.5', 'Mar 20'],
+      ['Small', r'$12.35', '-€1,440', '–', '12.35', '12.3%', '1,440', 'Apr 1'],
     ]);
     // Legacy table (columns: string[]) keeps bare numeric rendering.
     expect(tableRows(1), [
@@ -952,9 +953,55 @@ void main() {
         [for (final cell in row.cells) (cell.child as Text).data!],
     ];
     expect(rows, [
-      ['1,440', '1,440%'],
+      ['1,440', '1,440.0%'],
       ['-1,440', '-12.5%'],
     ]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('formats structured table numbers using the ambient locale', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('de'),
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('en'), Locale('de')],
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: GenuiBoard(
+            id: 'de-table',
+            loadBoard: (_) async => {
+              'blocks': [
+                {
+                  'type': 'table',
+                  'columns': [
+                    {'id': 'usd', 'label': 'USD', 'kind': 'currency', 'unit': r'$'},
+                    {'id': 'eur', 'label': 'EUR', 'kind': 'currency', 'unit': 'EUR'},
+                    {'id': 'num', 'label': 'Count', 'kind': 'number'},
+                    {'id': 'pct', 'label': 'Share', 'kind': 'percent'},
+                  ],
+                  'rows': [
+                    [144.5, 1440, 1440, 12.345],
+                  ],
+                },
+              ],
+            },
+            markdown: (text) => Text(text),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final table = tester.widget<DataTable>(find.byType(DataTable));
+    final row = [
+      for (final cell in table.rows.single.cells) (cell.child as Text).data!,
+    ];
+    // Normalize non-breaking spaces that intl inserts before currency/percent symbols in de.
+    final normalized = [for (final s in row) s.replaceAll('\u00a0', ' ')];
+    expect(normalized, [r'144,50 $', '1.440 €', '1.440', '12,3 %']);
     expect(tester.takeException(), isNull);
   });
 }
