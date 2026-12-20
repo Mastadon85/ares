@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hermes_android/core/render/genui_board.dart';
@@ -422,8 +423,8 @@ void main() {
         'blocks': [
           {
             'type': 'chart',
-            'kind': 'bar',
-            'title': 'Unsupported bar',
+            'kind': 'scatter',
+            'title': 'Unsupported scatter',
             'x': ['A', 'B'],
             'series': [
               {'name': 'S', 'data': [1, 2]},
@@ -443,7 +444,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Unsupported block: chart — Unsupported bar'), findsOneWidget);
+    expect(find.text('Unsupported block: chart — Unsupported scatter'), findsOneWidget);
     expect(find.text('Unsupported block: chart — Empty pie'), findsOneWidget);
     expect(find.text('Load plain-text fallback'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -724,7 +725,7 @@ void main() {
 
     expect(find.text(r'$42'), findsOneWidget);
     expect(find.text(r'$42.5'), findsOneWidget);
-    expect(find.text(r'$1000000'), findsOneWidget);
+    expect(find.text(r'$1,000,000'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -906,11 +907,20 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    String cellText(Widget widget) {
+      if (widget is Text) return widget.data!;
+      if (widget is Row) {
+        final texts = widget.children.whereType<Text>();
+        if (texts.isNotEmpty) return texts.first.data!;
+      }
+      throw StateError('Unexpected cell widget: ${widget.runtimeType}');
+    }
+
     List<List<String>> tableRows(int index) {
       final table = tester.widget<DataTable>(find.byType(DataTable).at(index));
       return [
         for (final row in table.rows)
-          [for (final cell in row.cells) (cell.child as Text).data!],
+          [for (final cell in row.cells) cellText(cell.child)],
       ];
     }
 
@@ -1002,6 +1012,809 @@ void main() {
     // Normalize non-breaking spaces that intl inserts before currency/percent symbols in de.
     final normalized = [for (final s in row) s.replaceAll('\u00a0', ' ')];
     expect(normalized, [r'144,50 $', '1.440 €', '1.440', '12,3 %']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('renders vertical bar chart for ordered labels and multi-series legend', (tester) async {
+    await tester.pumpWidget(_app(
+      id: 'vertical-bar',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'bar',
+            'title': 'Quarterly revenue',
+            'x': ['Q1', 'Q2', 'Q3', 'Q4'],
+            'series': [
+              {'name': '2024', 'data': [100, 140, null, 180]},
+              {'name': '2025', 'data': [120, 160, 190, 210]},
+            ],
+            'unit': r'$',
+            'xLabel': 'Quarter',
+            'yLabel': 'USD',
+            'caveat': 'Q3 2024 missing.',
+            'source': 'Internal ledger',
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Quarterly revenue'), findsOneWidget);
+    expect(find.text('Load plain-text fallback'), findsNothing);
+    expect(find.byKey(const ValueKey('genui_bar_chart_canvas')), findsOneWidget);
+    expect(find.text(r'$180'), findsOneWidget);
+    expect(find.text(r'2025 $210'), findsOneWidget);
+    expect(find.byKey(const ValueKey('genui_chart_legend_0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('genui_chart_legend_1')), findsOneWidget);
+    expect(find.text('2024'), findsOneWidget);
+    expect(find.text('2025'), findsOneWidget);
+    expect(find.text('Q3 2024 missing.'), findsOneWidget);
+    expect(find.text('Internal ledger'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('renders horizontal bar chart for explicit hbar and long/few unordered bar labels', (tester) async {
+    await tester.pumpWidget(_app(
+      id: 'auto-hbar',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'bar',
+            'title': 'Trip spend',
+            'x': ['Stay', 'Flights', 'Local transport'],
+            'series': [
+              {'name': 'Cost', 'data': [500, 1000, null]},
+            ],
+            'unit': r'$',
+            'sortDesc': true,
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Trip spend'), findsOneWidget);
+    expect(find.text('Load plain-text fallback'), findsNothing);
+    expect(find.byKey(const ValueKey('genui_hbar_chart')), findsOneWidget);
+    expect(find.byKey(const ValueKey('genui_bar_chart_canvas')), findsNothing);
+    // sortDesc puts Flights (1000) first, Stay (500) second, Local transport (null) last.
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('genui_hbar_row_0')), matching: find.text('Flights')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('genui_hbar_row_1')), matching: find.text('Stay')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('genui_hbar_row_2')), matching: find.text('Local transport')),
+      findsOneWidget,
+    );
+    expect(find.text(r'$1,000'), findsOneWidget);
+    expect(find.text(r'$500'), findsOneWidget);
+    expect(find.text('–'), findsOneWidget);
+    // Flights bar is twice as wide as Stay bar.
+    final flightsW = tester.getSize(find.byKey(const ValueKey('genui_hbar_fill_0_0'))).width;
+    final stayW = tester.getSize(find.byKey(const ValueKey('genui_hbar_fill_1_0'))).width;
+    expect(flightsW / stayW, closeTo(2.0, 0.05));
+    expect(find.byKey(const ValueKey('genui_hbar_fill_2_0')), findsNothing);
+
+    // Explicit signed hbar renders positive green and negative amber bars without throwing.
+    await tester.pumpWidget(_app(
+      id: 'signed-hbar',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'hbar',
+            'title': 'Sector returns',
+            'x': ['Tech', 'Energy'],
+            'series': [
+              {'name': 'Return', 'data': [12, -4]},
+            ],
+            'unit': '%',
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('genui_hbar_chart')), findsOneWidget);
+    expect(find.text('12%'), findsOneWidget);
+    expect(find.text('-4%'), findsOneWidget);
+    final techColor = (tester.widget<Container>(find.byKey(const ValueKey('genui_hbar_fill_0_0'))).decoration as BoxDecoration).color;
+    final energyColor = (tester.widget<Container>(find.byKey(const ValueKey('genui_hbar_fill_1_0'))).decoration as BoxDecoration).color;
+    expect(techColor, const Color(0xFF10B981));
+    expect(energyColor, const Color(0xFFF59E0B));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('renders single- and multi-series line charts and falls back on empty data', (tester) async {
+    await tester.pumpWidget(_app(
+      id: 'single-line',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'line',
+            'title': 'Daily price',
+            'x': ['Mon', 'Tue', 'Wed', 'Thu'],
+            'series': [
+              {'name': 'Price', 'data': [100, 110, null, 125]},
+            ],
+            'unit': r'$',
+            'tone': 'change',
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Daily price'), findsOneWidget);
+    expect(find.text('Load plain-text fallback'), findsNothing);
+    expect(find.byKey(const ValueKey('genui_line_chart_canvas')), findsOneWidget);
+    expect(find.text(r'$125'), findsOneWidget);
+    expect(find.text('▲ 25.0%'), findsOneWidget);
+
+    // Multi-series line chart with >12 points (smooth path) and legend, figure: false.
+    await tester.pumpWidget(_app(
+      id: 'multi-line',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'line',
+            'title': 'Growth comparison',
+            'figure': false,
+            'x': [for (var i = 1; i <= 14; i++) 'D$i'],
+            'series': [
+              {'name': 'Alpha', 'data': [for (var i = 1; i <= 14; i++) i * 2]},
+              {'name': 'Beta', 'data': [for (var i = 1; i <= 14; i++) i - 5]},
+            ],
+            'unit': '%',
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('genui_line_chart_canvas')), findsOneWidget);
+    expect(find.byKey(const ValueKey('genui_chart_legend_0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('genui_chart_legend_1')), findsOneWidget);
+    expect(find.text('Alpha'), findsOneWidget);
+    expect(find.text('Beta'), findsOneWidget);
+    expect(find.textContaining('▲'), findsNothing);
+
+    // Empty / all-null bar and line charts still fall back safely.
+    await tester.pumpWidget(_app(
+      id: 'empty-xy',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'bar',
+            'title': 'No data bar',
+            'x': ['A', 'B'],
+            'series': [
+              {'name': 'S', 'data': [null, 'bad']},
+            ],
+          },
+          {
+            'type': 'chart',
+            'kind': 'line',
+            'title': 'No x line',
+            'x': [],
+            'series': [
+              {'name': 'S', 'data': [1, 2]},
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unsupported block: chart — No data bar'), findsOneWidget);
+    expect(find.text('Unsupported block: chart — No x line'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('renders structured table cell kinds: bar, badge, link, sources, date', (tester) async {
+    final launched = <String>[];
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'launch' || call.method == 'launchUrl') {
+        final args = call.arguments as Map;
+        launched.add(args['url'] as String);
+        return true;
+      }
+      return false;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    await tester.pumpWidget(_app(
+      id: 'rich-cells',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'table',
+            'title': 'Services',
+            'columns': [
+              {'id': 'score', 'label': 'Score', 'kind': 'bar', 'max': 100},
+              {'id': 'status', 'label': 'Status', 'kind': 'badge', 'tone': 'neutral'},
+              {'id': 'docs', 'label': 'Docs', 'kind': 'link'},
+              {'id': 'sources', 'label': 'Sources', 'kind': 'sources'},
+              {'id': 'updated', 'label': 'Updated', 'kind': 'date'},
+            ],
+            'rows': [
+              {
+                'cells': {
+                  'score': {'value': 75},
+                  'status': {'text': 'Healthy', 'tone': 'good'},
+                  'docs': {'text': 'Guide', 'url': 'https://example.com/guide'},
+                  'sources': [
+                    {'label': 'Spec', 'url': 'https://example.com/spec'},
+                    {'label': 'Notes'},
+                  ],
+                  'updated': {'value': '2025-02-12'},
+                },
+              },
+              {
+                'cells': {
+                  'score': {'value': 25},
+                  'status': {'text': 'Degraded', 'tone': 'warn'},
+                  'docs': {'text': 'Blocked', 'url': 'javascript:alert(1)'},
+                  'updated': {'text': 'Mar 20', 'value': '2025-03-20'},
+                },
+                'sources': [
+                  {'label': 'RowSrc'},
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    // bar fills match value / column.max (75/100 and 25/100)
+    final bar0 = tester.widget<FractionallySizedBox>(
+      find.byKey(const ValueKey('genui_table_bar_fill_0_0')),
+    );
+    final bar1 = tester.widget<FractionallySizedBox>(
+      find.byKey(const ValueKey('genui_table_bar_fill_1_0')),
+    );
+    expect(bar0.widthFactor, closeTo(0.75, 0.001));
+    expect(bar1.widthFactor, closeTo(0.25, 0.001));
+    expect(find.text('75'), findsOneWidget);
+    expect(find.text('25'), findsOneWidget);
+
+    // badge pills use tone colors
+    final goodBadge = tester.widget<Container>(
+      find.byKey(const ValueKey('genui_table_badge_0_1')),
+    );
+    final warnBadge = tester.widget<Container>(
+      find.byKey(const ValueKey('genui_table_badge_1_1')),
+    );
+    expect(
+      (goodBadge.decoration as BoxDecoration).color,
+      const Color(0xFF10B981).withValues(alpha: 0.14),
+    );
+    expect(
+      (warnBadge.decoration as BoxDecoration).color,
+      const Color(0xFFF59E0B).withValues(alpha: 0.14),
+    );
+    expect(find.text('Healthy'), findsOneWidget);
+    expect(find.text('Degraded'), findsOneWidget);
+
+    // link opens safe https URL; javascript: URL stays plain text
+    expect(find.byKey(const ValueKey('genui_table_link_0_2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('genui_table_link_1_2')), findsNothing);
+    expect(find.text('Blocked'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('genui_table_link_0_2')));
+    await tester.pumpAndSettle();
+    expect(launched, ['https://example.com/guide']);
+
+    // sources renders cell-level links/labels and falls back to row-level sources
+    expect(find.byKey(const ValueKey('genui_table_sources_0_3')), findsOneWidget);
+    expect(find.text('Spec'), findsOneWidget);
+    expect(find.text('Notes'), findsOneWidget);
+    expect(find.text('RowSrc'), findsOneWidget);
+    await tester.tap(find.text('Spec'));
+    await tester.pumpAndSettle();
+    expect(launched, ['https://example.com/guide', 'https://example.com/spec']);
+
+    // date formats ISO string when text is absent and keeps explicit text
+    expect(find.text('Feb 12, 2025'), findsOneWidget);
+    expect(find.text('Mar 20'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('renders structured table aggregate footer and keeps it pinned during sorting', (tester) async {
+    await tester.pumpWidget(_app(
+      id: 'table-aggregates',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'table',
+            'title': 'Budget',
+            'columns': [
+              {'id': 'item', 'label': 'Item', 'kind': 'text'},
+              {'id': 'cost', 'label': 'Cost', 'kind': 'currency', 'unit': r'$'},
+              {'id': 'rate', 'label': 'Rate', 'kind': 'number'},
+              {'id': 'low', 'label': 'Low', 'kind': 'number'},
+              {'id': 'high', 'label': 'High', 'kind': 'number'},
+            ],
+            'rows': [
+              {
+                'cells': {
+                  'item': {'text': 'Beta'},
+                  'cost': {'value': 200},
+                  'rate': {'value': 10},
+                  'low': {'value': 5},
+                  'high': {'value': 40},
+                },
+              },
+              {
+                'cells': {
+                  'item': {'text': 'Alpha'},
+                  'cost': {'value': 100},
+                  'rate': {'value': 30},
+                  'low': {'value': 2},
+                  'high': {'value': 80},
+                },
+              },
+              {
+                'cells': {
+                  'item': {'text': 'Gamma'},
+                  'cost': {'value': 300},
+                  'rate': {'value': 20},
+                  'low': {'value': 9},
+                  'high': {'value': 60},
+                },
+              },
+            ],
+            'aggregates': [
+              {'column': 'item', 'op': 'count', 'label': 'Items'},
+              {'column': 'cost', 'op': 'sum'},
+              {'column': 'rate', 'op': 'avg'},
+              {'column': 'low', 'op': 'min'},
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    // Aggregates are capped at 4: item(count), cost(sum), rate(avg), low(min).
+    expect(find.byKey(const ValueKey('genui_table_footer_cell_0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('genui_table_footer_cell_1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('genui_table_footer_cell_2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('genui_table_footer_cell_3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('genui_table_footer_cell_4')), findsNothing);
+
+    String footerText(int col) =>
+        (tester.widget<Text>(find.byKey(ValueKey('genui_table_footer_cell_$col'))).textSpan!).toPlainText();
+
+    // count tallies non-empty cells in the column (not just numeric values)
+    expect(footerText(0), 'Items 3');
+    expect(footerText(1), 'Total 600');
+    expect(footerText(2), 'Average 20');
+    expect(footerText(3), 'Lowest 2');
+
+    // Sorting data rows keeps footer row last.
+    await tester.tap(find.text('Item'));
+    await tester.pumpAndSettle();
+
+    final table = tester.widget<DataTable>(find.byType(DataTable));
+    expect(table.rows, hasLength(4)); // 3 data rows + 1 footer row
+    expect((table.rows[0].cells[0].child as Text).data, 'Alpha');
+    expect((table.rows[1].cells[0].child as Text).data, 'Beta');
+    expect((table.rows[2].cells[0].child as Text).data, 'Gamma');
+    expect(table.rows[3].cells[0].child, isA<Text>());
+    expect((table.rows[3].cells[0].child as Text).key, const ValueKey('genui_table_footer_cell_0'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('count aggregate tallies rows on text columns and skips blank cells', (tester) async {
+    await tester.pumpWidget(_app(
+      id: 'table-count-text',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'table',
+            'title': 'Portfolio',
+            'columns': [
+              {'id': 'project', 'label': 'Project', 'kind': 'text'},
+              {'id': 'owner', 'label': 'Owner', 'kind': 'text'},
+              {'id': 'budget', 'label': 'Budget', 'kind': 'currency', 'unit': r'$'},
+            ],
+            'rows': [
+              {'cells': {'project': {'text': 'Atlas'}, 'owner': {'text': 'A'}, 'budget': {'value': 10}}},
+              {'cells': {'project': {'text': 'Beacon'}, 'owner': {'text': ''}, 'budget': {'value': 20}}},
+              {'cells': {'project': {'text': 'Cinder'}, 'owner': {'text': 'C'}, 'budget': {'value': 30}}},
+              {'cells': {'project': {'text': 'Drift'}, 'owner': {'text': 'D'}, 'budget': {'value': 40}}},
+              {'cells': {'project': {'text': 'Echo'}, 'owner': {'text': 'E'}, 'budget': {'value': 50}}},
+            ],
+            'aggregates': [
+              {'column': 'project', 'op': 'count', 'label': 'Projects'},
+              {'column': 'owner', 'op': 'count'},
+              {'column': 'budget', 'op': 'sum'},
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    String footerText(int col) =>
+        (tester.widget<Text>(find.byKey(ValueKey('genui_table_footer_cell_$col'))).textSpan!).toPlainText();
+
+    expect(footerText(0), 'Projects 5');
+    expect(footerText(1), 'Count 4');
+    expect(footerText(2), 'Total 150');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('renders source blocks as subtle attributions and lists', (tester) async {
+    final launched = <String>[];
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'launch' || call.method == 'launchUrl') {
+        final args = call.arguments as Map;
+        launched.add(args['url'] as String);
+        return true;
+      }
+      return false;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    await tester.pumpWidget(_app(
+      id: 'source-blocks',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'source',
+            'text': 'screener.in',
+            'url': 'https://screener.in/company/demo',
+          },
+          {
+            'type': 'source',
+            'caption': 'Internal telemetry snapshot',
+          },
+          {
+            'type': 'source',
+            'sources': [
+              {'name': 'Filing Q3'},
+              {'title': 'Desk note'},
+            ],
+          },
+          {
+            'type': 'source',
+            'title': 'Sources',
+            'items': [
+              {
+                'label': 'Annual Report',
+                'url': 'https://example.com/report',
+                'kind': 'web',
+                'accessed': '2026-11-17T08:00:00Z',
+                'note': 'FY26 audited figures',
+              },
+              {
+                'label': 'Local sheet',
+                'url': 'javascript:alert(1)',
+                'kind': 'file',
+              },
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Unsupported block'), findsNothing);
+    expect(find.byKey(const ValueKey('genui_source_block')), findsNWidgets(4));
+    expect(find.text('screener.in'), findsOneWidget);
+    expect(find.text('Internal telemetry snapshot'), findsOneWidget);
+    expect(find.text('Filing Q3 · Desk note'), findsOneWidget);
+    expect(find.text('Sources'), findsOneWidget);
+    expect(find.text('Annual Report'), findsOneWidget);
+    expect(find.text('web'), findsOneWidget);
+    expect(find.text('accessed 2026-11-17'), findsOneWidget);
+    expect(find.text('FY26 audited figures'), findsOneWidget);
+    expect(find.text('Local sheet'), findsOneWidget);
+    expect(find.text('file'), findsOneWidget);
+
+    await tester.tap(find.text('screener.in'));
+    await tester.tap(find.text('Annual Report'));
+    await tester.tap(find.text('Local sheet'));
+    await tester.pumpAndSettle();
+    expect(launched, [
+      'https://screener.in/company/demo',
+      'https://example.com/report',
+    ]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('bar chart tap-to-value card opens, moves, toggles off and dismisses outside', (tester) async {
+    await tester.pumpWidget(_app(
+      id: 'bar-tap-tip',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'bar',
+            'title': 'Quarterly Revenue',
+            'unit': r'$',
+            'x': ['Q1', 'Q2', 'Q3', 'Q4'],
+            'series': [
+              {'name': 'Revenue', 'data': [100, 150, 120, 180]},
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('genui_chart_tip')), findsNothing);
+
+    final canvas = find.byKey(const ValueKey('genui_bar_chart_canvas'));
+    final rect = tester.getRect(canvas);
+    final plotWidth = rect.width - 8; // left=4, right=width-4
+    final slot = (plotWidth / 4).clamp(0.0, 96.0);
+    final start = (plotWidth - slot * 4) / 2;
+    double barCenterX(int i) => rect.left + 4 + start + slot * (i + 0.5);
+    final tapY = rect.top + rect.height * 0.5;
+
+    // Tap first bar -> opens tip with Q1 and $100
+    await tester.tapAt(Offset(barCenterX(0), tapY));
+    await tester.pumpAndSettle();
+    final tip = find.byKey(const ValueKey('genui_chart_tip'));
+    expect(tip, findsOneWidget);
+    expect(find.descendant(of: tip, matching: find.text('Q1')), findsOneWidget);
+    expect(find.descendant(of: tip, matching: find.text('Revenue')), findsOneWidget);
+    expect(find.descendant(of: tip, matching: find.text(r'$100')), findsOneWidget);
+
+    // Tap second bar -> moves tip to Q2 and $150
+    await tester.tapAt(Offset(barCenterX(1), tapY));
+    await tester.pumpAndSettle();
+    expect(tip, findsOneWidget);
+    expect(find.descendant(of: tip, matching: find.text('Q2')), findsOneWidget);
+    expect(find.descendant(of: tip, matching: find.text(r'$150')), findsOneWidget);
+
+    // Tap same bar again -> dismisses tip
+    await tester.tapAt(Offset(barCenterX(1), tapY));
+    await tester.pumpAndSettle();
+    expect(tip, findsNothing);
+
+    // Reopen, then tap outside the canvas (chart title) -> dismisses tip
+    await tester.tapAt(Offset(barCenterX(2), tapY));
+    await tester.pumpAndSettle();
+    expect(tip, findsOneWidget);
+    await tester.tap(find.text('Quarterly Revenue'));
+    await tester.pumpAndSettle();
+    expect(tip, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('line chart tap-to-value card shows change since start and dismisses', (tester) async {
+    await tester.pumpWidget(_app(
+      id: 'line-tap-tip',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'line',
+            'title': 'Active Users',
+            'x': ['Jan', 'Feb', 'Mar', 'Apr'],
+            'series': [
+              {'name': 'Users', 'data': [100, 120, 110, 150]},
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    final canvas = find.byKey(const ValueKey('genui_line_chart_canvas'));
+    final rect = tester.getRect(canvas);
+    final tip = find.byKey(const ValueKey('genui_chart_tip'));
+    expect(tip, findsNothing);
+
+    // Tap near the start point -> shows card without "since start" note
+    await tester.tapAt(Offset(rect.left + 14, rect.top + rect.height * 0.5));
+    await tester.pumpAndSettle();
+    expect(tip, findsOneWidget);
+    expect(find.descendant(of: tip, matching: find.text('Jan')), findsOneWidget);
+    expect(find.descendant(of: tip, matching: find.text('100')), findsOneWidget);
+    expect(find.descendant(of: tip, matching: find.textContaining('since start')), findsNothing);
+
+    // Tap further right (middle/end) -> shows card with ▲ % since start note
+    await tester.tapAt(Offset(rect.right - 60, rect.top + rect.height * 0.5));
+    await tester.pumpAndSettle();
+    expect(tip, findsOneWidget);
+    expect(find.descendant(of: tip, matching: find.text('Apr')), findsOneWidget);
+    expect(find.descendant(of: tip, matching: find.text('150')), findsOneWidget);
+    expect(find.descendant(of: tip, matching: find.text('▲ 50.0% since start')), findsOneWidget);
+
+    // Tap same spot again -> dismisses
+    await tester.tapAt(Offset(rect.right - 60, rect.top + rect.height * 0.5));
+    await tester.pumpAndSettle();
+    expect(tip, findsNothing);
+
+    // Reopen then tap outside -> dismisses
+    await tester.tapAt(Offset(rect.right - 60, rect.top + rect.height * 0.5));
+    await tester.pumpAndSettle();
+    expect(tip, findsOneWidget);
+    await tester.tap(find.text('Active Users'));
+    await tester.pumpAndSettle();
+    expect(tip, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('multi-series line chart tap card lists each series with palette colours', (tester) async {
+    await tester.pumpWidget(_app(
+      id: 'multi-line-tap-tip',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'line',
+            'title': 'Cash Flow',
+            'x': ['Jan', 'Feb', 'Mar'],
+            'series': [
+              {'name': 'Inflow', 'data': [100, 120, 140]},
+              {'name': 'Outflow', 'data': [80, 90, 100]},
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    final canvas = find.byKey(const ValueKey('genui_line_chart_canvas'));
+    final rect = tester.getRect(canvas);
+    await tester.tapAt(Offset(rect.left + rect.width * 0.5, rect.top + rect.height * 0.5));
+    await tester.pumpAndSettle();
+
+    final tip = find.byKey(const ValueKey('genui_chart_tip'));
+    expect(tip, findsOneWidget);
+    expect(find.descendant(of: tip, matching: find.text('Inflow')), findsOneWidget);
+    expect(find.descendant(of: tip, matching: find.text('Outflow')), findsOneWidget);
+    // Single-series change-since-start note is omitted for multi-series charts.
+    expect(find.descendant(of: tip, matching: find.textContaining('since start')), findsNothing);
+
+    final swatches = tester
+        .widgetList<Container>(find.descendant(of: tip, matching: find.byType(Container)))
+        .where((c) => c.decoration is BoxDecoration && (c.decoration as BoxDecoration).color != null)
+        .map((c) => (c.decoration as BoxDecoration).color)
+        .toList();
+    expect(swatches, containsAll([const Color(0xFF4F7CFF), const Color(0xFFF59E0B)]));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('formats chart numbers with thousands separators across chart kinds', (tester) async {
+    // Bar chart: headline and tap-to-value tooltip
+    await tester.pumpWidget(_app(
+      id: 'thousands-bar',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'bar',
+            'title': 'Sales',
+            'x': ['Q1', 'Q2'],
+            'series': [
+              {'name': 'Revenue', 'data': [1400, 12500.5]},
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('12,500.5'), findsOneWidget);
+    expect(find.text('12500.5'), findsNothing);
+
+    final barCanvas = find.byKey(const ValueKey('genui_bar_chart_canvas'));
+    final barRect = tester.getRect(barCanvas);
+    final plotWidth = barRect.width - 8;
+    final slot = (plotWidth / 2).clamp(0.0, 96.0);
+    final start = (plotWidth - slot * 2) / 2;
+    await tester.tapAt(Offset(barRect.left + 4 + start + slot * 0.5, barRect.top + barRect.height * 0.5));
+    await tester.pumpAndSettle();
+
+    final barTip = find.byKey(const ValueKey('genui_chart_tip'));
+    expect(find.descendant(of: barTip, matching: find.text('1,400')), findsOneWidget);
+    expect(find.descendant(of: barTip, matching: find.text('1400')), findsNothing);
+
+    // Horizontal bar chart
+    await tester.pumpWidget(_app(
+      id: 'thousands-hbar',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'hbar',
+            'title': 'Costs',
+            'x': ['Infra', 'Ops'],
+            'series': [
+              {'name': 'Spend', 'data': [1400, 1234567]},
+            ],
+            'unit': r'$',
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text(r'$1,400'), findsOneWidget);
+    expect(find.text(r'$1,234,567'), findsOneWidget);
+    expect(find.text(r'$1400'), findsNothing);
+
+    // Line chart: headline and tap-to-value tooltip
+    await tester.pumpWidget(_app(
+      id: 'thousands-line',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'line',
+            'title': 'Traffic',
+            'x': ['Mon', 'Tue'],
+            'series': [
+              {'name': 'Visits', 'data': [1400, 2800]},
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2,800'), findsOneWidget);
+    expect(find.text('2800'), findsNothing);
+
+    final lineCanvas = find.byKey(const ValueKey('genui_line_chart_canvas'));
+    final lineRect = tester.getRect(lineCanvas);
+    await tester.tapAt(Offset(lineRect.left + 14, lineRect.top + lineRect.height * 0.5));
+    await tester.pumpAndSettle();
+
+    final lineTip = find.byKey(const ValueKey('genui_chart_tip'));
+    expect(find.descendant(of: lineTip, matching: find.text('1,400')), findsOneWidget);
+    expect(find.descendant(of: lineTip, matching: find.text('1400')), findsNothing);
+
+    // Pie / donut legend values
+    await tester.pumpWidget(_app(
+      id: 'thousands-donut',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'donut',
+            'title': 'Allocation',
+            'x': ['Bonds', 'Equities'],
+            'series': [
+              {'name': 'Amount', 'data': [1400, 3600]},
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1,400'), findsOneWidget);
+    expect(find.text('3,600'), findsOneWidget);
+    expect(find.text('1400'), findsNothing);
+    expect(find.text('3600'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
