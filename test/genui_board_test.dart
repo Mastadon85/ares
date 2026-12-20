@@ -833,4 +833,127 @@ void main() {
     expect(firstColumnOrder(), ['Z', 'A', 'M']);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('formats numeric table cells by column kind with adaptive decimals', (tester) async {
+    await tester.pumpWidget(_app(
+      id: 'formatted-table',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'table',
+            'title': 'Metrics',
+            'columns': [
+              {'id': 'label', 'label': 'Label', 'kind': 'text'},
+              {'id': 'usd', 'label': 'USD', 'kind': 'currency', 'unit': r'$'},
+              {'id': 'eur', 'label': 'EUR', 'kind': 'currency', 'unit': 'EUR'},
+              {'id': 'bad_unit', 'label': 'NoCurr', 'kind': 'currency', 'unit': 'kg'},
+              {'id': 'num', 'label': 'Count', 'kind': 'number'},
+              {'id': 'pct', 'label': 'Share', 'kind': 'percent'},
+              {'id': 'bar', 'label': 'Bar', 'kind': 'bar'},
+              {'id': 'date', 'label': 'Date', 'kind': 'date'},
+            ],
+            'rows': [
+              {
+                'cells': {
+                  'label': {'value': 1440},
+                  'usd': {'text': '1440', 'value': 1440},
+                  'eur': {'value': 1440},
+                  'bad_unit': {'value': 1440},
+                  'num': {'value': 1440},
+                  'pct': {'value': 12.5},
+                  'bar': {'value': 1440},
+                  'date': {'text': 'Feb 12', 'value': '2025-02-12'},
+                },
+              },
+              {
+                'cells': {
+                  'label': {'text': 'Mid'},
+                  'usd': {'value': 144.5},
+                  'eur': {'value': 12.345},
+                  'bad_unit': {'text': 'TBD'},
+                  'num': {'value': 144.5},
+                  'pct': {'value': 12},
+                  'bar': {'value': 144.5},
+                  'date': {'text': 'Mar 20', 'value': '2025-03-20'},
+                },
+              },
+              {
+                'cells': {
+                  'label': {'text': 'Small'},
+                  'usd': {'value': 12.345},
+                  'eur': {'value': -1440},
+                  'bad_unit': null,
+                  'num': {'value': 12.345},
+                  'pct': {'value': 12.345},
+                  'bar': {'value': 1440},
+                  'date': {'text': 'Apr 1', 'value': '2025-04-01'},
+                },
+              },
+            ],
+          },
+          {
+            'type': 'table',
+            'title': 'Legacy',
+            'columns': ['Item', 'Amount'],
+            'rows': [
+              ['Widget', 1440],
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    List<List<String>> tableRows(int index) {
+      final table = tester.widget<DataTable>(find.byType(DataTable).at(index));
+      return [
+        for (final row in table.rows)
+          [for (final cell in row.cells) (cell.child as Text).data!],
+      ];
+    }
+
+    expect(tableRows(0), [
+      ['1440', r'$1,440', '€1,440', '1,440', '1,440', '12.5%', '1,440', 'Feb 12'],
+      ['Mid', r'$144.5', '€12.35', 'TBD', '144.5', '12%', '144.5', 'Mar 20'],
+      ['Small', r'$12.35', '-€1,440', '–', '12.35', '12.35%', '1,440', 'Apr 1'],
+    ]);
+    // Legacy table (columns: string[]) keeps bare numeric rendering.
+    expect(tableRows(1), [
+      ['Widget', '1440'],
+    ]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('currency column without unit falls back to thousands separators', (tester) async {
+    await tester.pumpWidget(_app(
+      id: 'currency-no-unit',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'table',
+            'columns': [
+              {'id': 'cost', 'label': 'Cost', 'kind': 'currency'},
+              {'id': 'pct', 'label': 'BigPct', 'kind': 'percent'},
+            ],
+            'rows': [
+              [1440, 1440],
+              [-1440, -12.5],
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    final table = tester.widget<DataTable>(find.byType(DataTable));
+    final rows = [
+      for (final row in table.rows)
+        [for (final cell in row.cells) (cell.child as Text).data!],
+    ];
+    expect(rows, [
+      ['1,440', '1,440%'],
+      ['-1,440', '-12.5%'],
+    ]);
+    expect(tester.takeException(), isNull);
+  });
 }

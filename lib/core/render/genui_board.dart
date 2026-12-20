@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import 'render_contract.dart';
 
@@ -501,6 +502,7 @@ class _BoardRenderer {
             id: col['id'],
             label: first(col, ['label', 'id']),
             kind: text(col['kind'], 40).trim().toLowerCase(),
+            unit: text(col['unit'], 12).trim(),
           ),
       ];
       final parsedRows = [
@@ -517,7 +519,7 @@ class _BoardRenderer {
                               ? (row['cells'] as Map)[col.id]
                               : row[col.id])
                           : '';
-                  final display = cell(rawCell);
+                  final display = _formatTableCell(rawCell, col, cell);
                   return _TableCellData(
                     display: display,
                     sortKey: _parseSortKey(rawCell, display, col.kind),
@@ -900,16 +902,107 @@ String _formatSharePct(double share) {
   return '${pct.round()}%';
 }
 
+const _currencySymbols = <String>{
+  r'$',
+  '€',
+  '£',
+  '¥',
+  '₹',
+  '₩',
+};
+
+const _currencyCodes = <String>{
+  'USD',
+  'EUR',
+  'GBP',
+  'JPY',
+  'INR',
+  'CNY',
+  'KRW',
+  'CAD',
+  'AUD',
+  'CHF',
+  'NZD',
+  'SEK',
+  'NOK',
+  'DKK',
+  'PLN',
+  'BRL',
+  'MXN',
+  'SGD',
+  'HKD',
+};
+
+int _tableFractionDigits(num value) {
+  final abs = value.abs();
+  return abs >= 1000 ? 0 : abs >= 100 ? 1 : 2;
+}
+
+String _formatTableNumber(num value) {
+  final format = NumberFormat.decimalPattern()
+    ..minimumFractionDigits = 0
+    ..maximumFractionDigits = _tableFractionDigits(value);
+  return format.format(value);
+}
+
+String _formatTableCurrency(num value, String unit) {
+  final digits = _tableFractionDigits(value);
+  final NumberFormat format;
+  if (_currencySymbols.contains(unit)) {
+    format = NumberFormat.currency(symbol: unit, decimalDigits: 0)
+      ..minimumFractionDigits = 0
+      ..maximumFractionDigits = digits;
+  } else {
+    final upper = unit.toUpperCase();
+    if (!_currencyCodes.contains(upper)) {
+      return _formatTableNumber(value);
+    }
+    format = NumberFormat.simpleCurrency(name: upper, decimalDigits: 0)
+      ..minimumFractionDigits = 0
+      ..maximumFractionDigits = digits;
+  }
+  return format.format(value);
+}
+
+String _formatTablePercent(num value) {
+  final format = NumberFormat.percentPattern()
+    ..minimumFractionDigits = 0
+    ..maximumFractionDigits = _tableFractionDigits(value);
+  return format.format(value / 100);
+}
+
+String _formatTableCell(
+  Object? rawCell,
+  _TableColumn col,
+  String Function(Object?) fallbackText,
+) {
+  final rawValue = rawCell is Map ? rawCell['value'] : rawCell;
+  if (rawValue is num && rawValue.isFinite) {
+    switch (col.kind) {
+      case 'currency':
+        return _formatTableCurrency(rawValue, col.unit);
+      case 'percent':
+        return _formatTablePercent(rawValue);
+      case 'number':
+      case 'bar':
+        return _formatTableNumber(rawValue);
+    }
+  }
+  return fallbackText(rawCell);
+}
+
 class _TableColumn {
   const _TableColumn({
     required this.id,
     required this.label,
     required this.kind,
+    required this.unit,
   });
 
   final Object? id;
   final String label;
   final String kind;
+  final String unit;
 
   bool get numeric =>
       kind == 'number' || kind == 'currency' || kind == 'percent';
@@ -1063,7 +1156,8 @@ bool _tableColumnsEqual(List<_TableColumn> a, List<_TableColumn> b) {
   for (var i = 0; i < a.length; i++) {
     if (a[i].id != b[i].id ||
         a[i].label != b[i].label ||
-        a[i].kind != b[i].kind) {
+        a[i].kind != b[i].kind ||
+        a[i].unit != b[i].unit) {
       return false;
     }
   }
