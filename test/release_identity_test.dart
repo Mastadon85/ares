@@ -286,7 +286,7 @@ void main() {
   );
 
   test(
-    'Pinned Core maintenance source/payload/runner hashes are unchanged',
+    'Pinned Core maintenance hashes match the reviewed scheduler successor',
     () {
       final manifest =
           jsonDecode(
@@ -295,14 +295,14 @@ void main() {
                 ).readAsStringSync(),
               )
               as Map<String, dynamic>;
-      expect(manifest['source'], '3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e');
+      expect(manifest['source'], 'fae0a6cf6effe42d34a2fd57746ce79f803e2bed');
       expect(
         manifest['payload_sha256'],
-        'd01c7c5307036725aed8947320c50a1080a9d6a757b25403d2cd93b6a5ba4fd5',
+        'e275df31e5e88219fcecdc5a5b001da47e4b2c76534701bf61579d3dbe7a8572',
       );
       expect(
         manifest['runner_sha256'],
-        'fa50865f8d10fbcadb7657e76d50179c7b7ad9112cd67c93eb6674b8d97dd912',
+        'c20e1363497f711f0cef93f171eff9f8f8ab40a0e9c40ae662799074787f7612',
       );
     },
   );
