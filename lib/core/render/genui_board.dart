@@ -424,19 +424,27 @@ class _BoardRenderer {
           return cmp != 0 ? cmp : a.index.compareTo(b.index);
         });
       final keepCount = _piePalette.length - 1;
+      final keepIndexes = <int>{
+        for (var i = 0; i < keepCount && i < named.length; i++) named[i].index,
+      };
       var otherValue = 0.0;
       for (final entry in entries) {
         if (entry.label == 'Other') otherValue += entry.value;
       }
-      for (var i = 0; i < named.length; i++) {
-        if (i < keepCount) {
+      // The web reference keeps the top slices in input order
+      // (`shown = slices.filter(s => kept.has(s))`) and assigns palette
+      // colors by position, so replay the kept set through `entries`
+      // instead of emitting them in sorted-descending order.
+      var palettePos = 0;
+      for (var i = 0; i < entries.length; i++) {
+        if (keepIndexes.contains(i)) {
           slices.add(_PieSlice(
-            label: named[i].entry.label,
-            value: named[i].entry.value,
-            color: _piePalette[i],
+            label: entries[i].label,
+            value: entries[i].value,
+            color: _piePalette[palettePos++],
           ));
-        } else {
-          otherValue += named[i].entry.value;
+        } else if (entries[i].label != 'Other') {
+          otherValue += entries[i].value;
         }
       }
       if (otherValue > 0) {

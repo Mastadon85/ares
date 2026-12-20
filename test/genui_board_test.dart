@@ -582,7 +582,8 @@ void main() {
     expect(colors.toSet(), hasLength(8));
     expect(colors[7], const Color(0xFF9E9E9E));
 
-    final expectedTop = ['B', 'D', 'G', 'I', 'C', 'J', 'E'];
+    // Kept slices stay in input order, matching the web reference renderer.
+    final expectedTop = ['B', 'C', 'D', 'E', 'G', 'I', 'J'];
     for (var i = 0; i < expectedTop.length; i++) {
       expect(
         find.descendant(
