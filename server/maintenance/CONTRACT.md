@@ -1,5 +1,118 @@
 # SSH maintenance contract
 
+## Scheduling-successor preparation — NOT a release receipt
+
+This section supersedes the historical predecessor-only descriptions below.
+`runner.py` and `build_candidate.py` contain successor compatibility machinery;
+**the shipping embedded runner, source manifest, candidate receipt, Dart pins
+and version are deliberately unchanged**. `TARGET`/`SOURCE` still name
+`3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e`. No scheduling fix is packaged by
+this change. An already activated 3a0 chain refuses `already_at_reviewed_target`
+until the parent pins and reviews the actual next Core target. Neither the
+provisional `194b7d88e39` nor any arbitrary ref is accepted as a final target.
+
+### Two bounded predecessor routes
+
+After final target review and regeneration, the source runner supports:
+
+1. **750 + authenticated 564:** exactly one completed schema-1 564 root with
+   the existing `9133acad...` manifest; exact original 564 byte/status vector.
+2. **750 + authenticated 564 -> authenticated 3a0:** the same root plus exactly
+   one completed, directly linked schema-2 3a0 child whose manifest digest is
+   `d01c7c5307036725aed8947320c50a1080a9d6a757b25403d2cd93b6a5ba4fd5`.
+   The child's `prior_action`, prior source/payload, canonical checkout/file
+   baseline and binding metadata must identify that root. The effective old
+   vector is the authenticated 3a0 `new` vector, not the original 564 bytes.
+
+For both routes, receipts remain schema 1 and bind the same UID, canonical
+home/Core paths, Core device/inode, checkout SHA and supervisor identity.
+Every prior manifest must match an explicitly pinned source/digest pair.
+Known completed historical rollbacks are validated, not silently ignored.
+Multiple schema-2 siblings (even an activated child beside a rollback) refuse:
+there is no authenticated ordering edge, so mtimes/UUID sorting cannot select
+a tip. Unknown sources, unfinished records, missing roots, tampering,
+symlinks, duplicate active roots, changed links or bindings all refuse.
+Previously running Voice must have a completed restore tuple before its
+receipt is usable as an ancestor; ordinary current Voice discovery, explicit
+consent, busy/unknown-work and consumer guards remain in force.
+
+**Legacy installer distinction:** a manually/legacy-applied 3a0 tree with no
+matching completed schema-2 lifecycle receipt is NOT route 2, even if every
+file matches reviewed 3a0 bytes. A 564 receipt plus 3a0 bytes fails the 564
+preimage/status proof; 3a0 without the root fails chain proof. This machinery
+never adopts existing files, manufactures receipts, clears dirt, or claims
+that matching bytes prove prior activation. Such installations need a separate
+reviewed recovery/migration procedure; none is authorised here.
+
+### Transaction and rollback semantics
+
+The canonical payload remains schema 2 relative to 564. Its bytes, digest and
+allowlist are not mutated during route selection. Only instance-local old
+preimages and expected Git dirty-status entries are derived from the pinned
+ancestor manifest. Parent finalisation MUST retain all original 3a0 runtime
+paths in the reviewed cumulative allowlist; missing coverage refuses.
+`file_baseline_source`, `prior_source`, `prior_payload` and `prior_action` in
+new receipts/bindings identify the actual selected predecessor. They are
+frozen by the staged binding and checked again in fresh processes and under
+the stopped gateway lock. Backups, apply guards, rollback validation and
+terminal renewal use these effective preimages. A rollback from route 2
+restores **actual 3a0 bytes**, including files absent in 564 but introduced by
+3a0; only files absent in the actual predecessor are removed. Queued ticks
+select/verify the same predecessor before checking their captured binding.
+No lifecycle process-code-SHA check was relaxed: Git HEAD remains 750.
+
+### Publication blockers and parent-owned gates
+
+- Review the final scheduler + status Core SHA and its entire exact runtime
+  diff. Set only the literal reviewed `TARGET`/`SOURCE` and cumulative runtime
+  paths; preserve donor HEAD equality, ancestry, protected-path checks and the
+  Google client/provider marker audit. Do NOT repin `APPROVED_SUCCESSOR_*`
+  with the next target: those constants permanently identify previous 3a0.
+- Regenerate the embedded runner and candidate/source manifests twice from
+  that final source, compare bytes, then regenerate Dart embedding/pins and
+  rerun all Python and Flutter gates. Existing immutable prior receipts and
+  native proofs are not receipts for this code. The two committed-artifact
+  parity tests intentionally remain release-blocking until regeneration; do
+  not weaken/remove those assertions to make an intermediate checkout green.
+- **Client route handling is also required:** `MaintenanceReceipt.parse` in
+  `lib/core/services/server_maintenance.dart` currently defaults `expectedBase`
+  to fixed 564 (`maintenanceBase`) and checks rollback/Voice restore sources
+  against it. Route-2 receipts correctly name 3a0, so pin regeneration alone is
+  insufficient. The parent must bind a reviewed, authenticated predecessor to
+  the action/ledger and regress both routes; never trust an arbitrary server
+  `file_baseline_source` string. No client file is changed in this server lane.
+- The new tests use real immutable predecessor payloads, Git preimages,
+  receipts and locks, but **explicit lifecycle doubles** and a synthetic
+  in-memory next payload. Queue/Voice tests exercise state-machine semantics,
+  not execution of a final packaged scheduler runner. They are not native
+  service/SSH install proof or validation of the upcoming Core scheduler.
+- No live install, restart, bootstrap, service/Voice stop, model call or send
+  was performed. Source preparation alone is not update readiness.
+
+### Validation of this preparation source
+
+- Focused successor suite: **20 passed**, no skips.
+- Full original worktree discovery: **163 tests; 160 passed, 1 skipped,
+  2 failed**. The only failures are the preserved embedded-artifact parity
+  assertions in `test_runner` and `test_queue`, as expected while final
+  embedding is intentionally withheld. They remain hard publication gates.
+- A disposable copy with the new runner regenerated against the **unchanged
+  old 3a0 payload** passed the full discovery: **162 passed, 1 skipped**.
+  Its generated runner digest was
+  `6e6e0361e01e4dfdfea74fcae8505cc0057b6748e3984508e74fa0c0f2fff640`;
+  this is ONLY an offline parity-test artifact, not a release pin or final
+  scheduler package. The copied tree and generated candidate were removed.
+- Logs: `release-5.5.6/logs/maintenance-successor-{focused,all,disposable-parity}.log`
+  under `ares-dist`. No previous receipt or proof file was overwritten.
+
+Run with the external interpreter and explicit task scratch directory:
+
+```bash
+env -u PYTHONPATH TMPDIR=/Users/sam.russell/.hermes/cache/scratch \
+  /Volumes/Storage/Hermes/workspace/ares-dist/release-5.5.6/server-test-env/bin/python \
+  -m unittest discover -s server/maintenance -p 'test_*.py' -v
+```
+
 ## Acceptance status
 
 ### Preserved immutable prior-release proofs (`750 -> 564`)

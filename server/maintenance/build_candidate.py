@@ -35,6 +35,12 @@ TARGET = "3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e"
 EXPECTED_PAYLOAD_SHA256 = (
     "d01c7c5307036725aed8947320c50a1080a9d6a757b25403d2cd93b6a5ba4fd5"
 )
+# Frozen accepted predecessor. Do not repin these when finalising TARGET or the
+# new payload digest: doing so would silently change which receipt chain is trusted.
+APPROVED_SUCCESSOR_SOURCE = "3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e"
+APPROVED_SUCCESSOR_PAYLOAD_SHA256 = (
+    "d01c7c5307036725aed8947320c50a1080a9d6a757b25403d2cd93b6a5ba4fd5"
+)
 OPERATOR_READINESS_SHA256 = (
     "eca144ff452fd5c10d7f0c262b432c3888feb312fdf7ab68f757daee1b84305e"
 )
@@ -320,6 +326,8 @@ def _emit_candidate(manifest, payload, license_bytes, output, *, target_sha):
         f'CHECKOUT_BASE = "{CHECKOUT_BASE}"',
         f'FILE_BASELINE_SOURCE = "{FILE_BASELINE_SOURCE}"',
         f'PRIOR_PAYLOAD_SHA256 = "{PRIOR_PAYLOAD_SHA256}"',
+        f'APPROVED_SUCCESSOR_SOURCE = "{APPROVED_SUCCESSOR_SOURCE}"',
+        f'APPROVED_SUCCESSOR_PAYLOAD_SHA256 = "{APPROVED_SUCCESSOR_PAYLOAD_SHA256}"',
         f'SOURCE = "{target_sha}"',
     ):
         if required_const not in runner_source:
