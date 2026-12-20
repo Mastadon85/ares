@@ -3,9 +3,9 @@
   "base": "750c82d8c6ea29fe0d431cd71d4baef86692eb64",
   "checkout_base": "750c82d8c6ea29fe0d431cd71d4baef86692eb64",
   "file_baseline_source": "564bda68b45727d59f9aff3aab05787b59f43994",
-  "source": "c475800e95ceb08e0095ba069cd08f1ada13bb96",
-  "payload_sha256": "b47ddbf5c396745a58ce307294b1a011c501060ada1894d6eb9782d39117225a",
-  "runner_sha256": "497dbeeb90e13680f03dc6d5844689bfe9c5bb26d7890c1d9dc120f428658775",
+  "source": "fae0a6cf6effe42d34a2fd57746ce79f803e2bed",
+  "payload_sha256": "e275df31e5e88219fcecdc5a5b001da47e4b2c76534701bf61579d3dbe7a8572",
+  "runner_sha256": "c20e1363497f711f0cef93f171eff9f8f8ab40a0e9c40ae662799074787f7612",
   "published": false,
   "features": [
     "kanban_completion_handoff_v1",
@@ -94,9 +94,13 @@
       "old": "dc79884045b080efb7c26ed2dbf52288b5711af0f7990a96650445441a7ba468",
       "new": "2b5229018cdfb3a57de4e3d0550d8792fedaf989231511cd601c6e541bb3b364"
     },
+    "gateway/hosted_room_driver.py": {
+      "old": "e9eae499b97ede95abada67017374beb7c70d2cbaea5c45b01376322ec644fe7",
+      "new": "f74bd82908eeb8ba6c470325e44a2859d5d2879d17bb90e15f2bcef5e691f314"
+    },
     "gateway/hosted_room_kanban_workers.py": {
       "old": null,
-      "new": "4bbc9f0fdac10e4438c098830d76f70827a473e36a37ffab711da0a8dd8209c5"
+      "new": "5fafe2aeec7043313f0d719bf7dcfa59dee3d2c93e7c296e04a1e10a85376ef7"
     },
     "gateway/hosted_room_observation.py": {
       "old": null,
@@ -140,11 +144,11 @@
     },
     "persistence/gateway/hosted_rooms.py": {
       "old": "8cb9fa4fdaaf1a94acadd1d2ab3f0323e8230bd5fa74d6dce2093388d1aa62d6",
-      "new": "fd4119f295abd490ce3f57dc337046de42d7a1468d6f841cf6048104e3a71412"
+      "new": "6bfe9862cb048c8b9d4a1132aaaf64661562184df8fc41a9df3a2cb773efc9e1"
     },
     "persistence/sqlite/gateway/hosted_room_driver.py": {
       "old": "c9c918e7404678061137e8a0f591e874a7eaf4883655c584b697dc5534acf086",
-      "new": "30957df0594cdca280a677831eae4e853db2672c541e0078cf3f574fcbce6a6e"
+      "new": "e112b755a67bc51d46105268135b8c1ab17f2710b5cab15e8e834e3809b95fdc"
     },
     "persistence/sqlite/gateway/hosted_room_policy.py": {
       "old": "ba8a5b9970bf379fd73cecc1755f0c3685b7bfd4564de46eaa83d529ac09e544",
@@ -176,7 +180,7 @@
     },
     "tui_gateway/hosted_room_driver.py": {
       "old": "aef5a1f6458152925bf783957e02dc1fbacb4ff5f60cea5a5b94c62603879b62",
-      "new": "ee94cd1c39bbd2bb6aeef0cfdaeec31ef92f27e34fc7687cd39145742757c945"
+      "new": "7beb331fccd4f240b3ab5aca46dbaad2266ba0469ed305cdd8c766fefef0d9ba"
     },
     "tui_gateway/hosted_room_router_call.py": {
       "old": "6afb46df3d7b6edb17aca435d3bd12f03583b08746ab33da6b0db03a933c9c3b",

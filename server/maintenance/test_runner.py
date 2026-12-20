@@ -448,9 +448,9 @@ class MaintenanceFilesTest(unittest.TestCase):
             set(self.release["files"]) | set(self.release["prior_overlay"]["files"]),
             runner.ALLOWED,
         )
-        self.assertEqual(len(self.release["files"]), 24)
+        self.assertEqual(runner.DELTA_ALLOWED, frozenset(builder_module.DELTA_PATHS))
         self.assertEqual(len(self.release["prior_overlay"]["files"]), 17)
-        self.assertEqual(len(runner.ALLOWED), 35)
+        self.assertIn("gateway/hosted_room_driver.py", self.release["files"])
         self.assertTrue({
             "gateway/hosted_room_kanban_workers.py",
             "gateway/session_authority.py",

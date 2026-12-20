@@ -36,7 +36,7 @@ BASE = CHECKOUT_BASE
 FILE_BASELINE_SOURCE = "564bda68b45727d59f9aff3aab05787b59f43994"
 PRIOR_SOURCE = FILE_BASELINE_SOURCE
 PRIOR_PAYLOAD_SHA256 = "9133acad2d22a08d6eb438c6b4e4ce87fdc3e5d3548d9c1cffb70054791b0a1c"
-SOURCE = "c475800e95ceb08e0095ba069cd08f1ada13bb96"
+SOURCE = "fae0a6cf6effe42d34a2fd57746ce79f803e2bed"
 # Immutable previous schema-2 release, NOT a selectable target/ref.
 APPROVED_SUCCESSOR_SOURCE = "3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e"
 APPROVED_SUCCESSOR_PAYLOAD_SHA256 = "d01c7c5307036725aed8947320c50a1080a9d6a757b25403d2cd93b6a5ba4fd5"
@@ -64,6 +64,7 @@ PRIOR_ALLOWED = frozenset(
 )
 DELTA_ALLOWED = frozenset(
     (
+        "gateway/hosted_room_driver.py",
         "gateway/hosted_room_policy_checkpoint.py",
         "persistence/gateway/hosted_rooms.py",
         "persistence/sqlite/gateway/hosted_room_driver.py",

@@ -26,13 +26,12 @@ PRIOR_PAYLOAD_SHA256 = (
     "9133acad2d22a08d6eb438c6b4e4ce87fdc3e5d3548d9c1cffb70054791b0a1c"
 )
 PRIOR_TARGET_ANCESTOR = "7ea0a0119ba4102da3e38a081320c6c21e54ebab"
-# HOLD: provisional qualification target; independent scheduler review requires
-# a corrected Core SHA before final byte regeneration/publication. Cumulative
-# 24-path delta retains streamed attachments and adds request-scoped observation,
-# bounded policy persistence/intake and independent member observation.
-TARGET = "c475800e95ceb08e0095ba069cd08f1ada13bb96"
+# Reviewed scheduler successor; cumulative 25-path delta preserves streamed
+# attachments, adds independent member observation, and fences lease recovery.
+# Distribution remains private until integrated application acceptance completes.
+TARGET = "fae0a6cf6effe42d34a2fd57746ce79f803e2bed"
 EXPECTED_PAYLOAD_SHA256 = (
-    "b47ddbf5c396745a58ce307294b1a011c501060ada1894d6eb9782d39117225a"
+    "e275df31e5e88219fcecdc5a5b001da47e4b2c76534701bf61579d3dbe7a8572"
 )
 # Frozen accepted predecessor. Do not repin these when finalising TARGET or the
 # new payload digest: doing so would silently change which receipt chain is trusted.
@@ -65,6 +64,7 @@ PRIOR_PATHS = (
 )
 
 DELTA_PATHS = (
+    "gateway/hosted_room_driver.py",
     "gateway/hosted_room_policy_checkpoint.py",
     "persistence/gateway/hosted_rooms.py",
     "persistence/sqlite/gateway/hosted_room_driver.py",
