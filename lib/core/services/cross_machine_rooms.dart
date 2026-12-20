@@ -2965,7 +2965,7 @@ final class CrossMachineRoomCoordinator {
         cancelId: record.cancelId,
       );
       if (tombstone.roomId == record.originalRoomId) {
-        return _completeAndRemoveRecord(
+        return await _completeAndRemoveRecord(
           homeProfile: homeProfile,
           record: record,
           readiness: readiness,
@@ -3010,7 +3010,7 @@ final class CrossMachineRoomCoordinator {
           homeTarget.checkCurrent();
           if (postState.room.disbanded &&
               postState.room.roomId == record.originalRoomId) {
-            return _completeAndRemoveRecord(
+            return await _completeAndRemoveRecord(
               homeProfile: homeProfile,
               record: record,
               readiness: readiness,
