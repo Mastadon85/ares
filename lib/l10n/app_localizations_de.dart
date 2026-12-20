@@ -23385,6 +23385,14 @@ class AppLocalizationsDe extends AppLocalizations {
       'Integriertes Tailscale: Schlägt die erste Prüfung Ihres Servers fehl, behält Ares den Platz dieses Geräts in Ihrem Tailnet, sodass ein neuer Versuch keinen neuen Auth-Schlüssel mehr braucht. Die Verbindung bleibt auch bestehen, während Ares im Hintergrund läuft, und ein abgelehnter Auth-Schlüssel wird jetzt klar gemeldet.';
 
   @override
+  String get whats_new_557_polish_history =>
+      'Feinschliff für Chat und Verlauf: Clarify-Antwortaktionen bleiben auf kurzen Bildschirmen sichtbar, Token-Zahlen nutzen Tausendertrennzeichen, kopierter Text lässt Listenzeichen weg, der Verlaufsregler ist kompakter ohne das Banner für älteren Verlauf, und Tool-Gruppen sowie Zusammenfassungskarten bleiben übersichtlich.';
+
+  @override
+  String get whats_new_557_assistant_launch =>
+      'Kurzbefehl für den digitalen Assistenten: Du kannst Ares als Standard-Assistenten-App deines Geräts festlegen, sodass die Systemgeste Ares öffnet. Es öffnet nur die App und hört weder automatisch zu noch liest es deinen Bildschirm.';
+
+  @override
   String get whats_new_556_groups_models =>
       'Gruppenchats öffnen sich ohne auf optionale Details zu warten; angenommene Nachrichten erscheinen sofort. Eigene Modell-IDs sind in beiden Auswahlansichten möglich. Dazu Chats nach Projekt, Anhänge in der Warteschlange und Einstellungssicherung.';
 

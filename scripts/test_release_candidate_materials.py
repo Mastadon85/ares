@@ -45,12 +45,12 @@ class ReleaseCandidateMaterialsTest(unittest.TestCase):
         )
         self.assertIsNone(forbidden.search(notes))
         self.assertNotIn("256", notes)
-        # 5.5.5 ships on every platform with identical store text.
+        # 5.5.7 ships on every platform with identical store text.
         for platform in ("ios", "macos", "play", "windows"):
             surface = ROOT / f"docs/releases/{self.version}-store-notes/{platform}.txt"
             self.assertTrue(surface.is_file(), f"Missing {platform} release notes")
             self.assertEqual(surface.read_bytes(), notes_bytes)
-        # Historical notes through 5.5.1 stay intact.
+        # Historical notes through 5.5.6 stay intact.
         for historical in (
             6045, 60451, 60452, 60453, 60459,
             6046, 60461, 60462, 60463, 60464, 60469, 1000006046,
@@ -72,12 +72,15 @@ class ReleaseCandidateMaterialsTest(unittest.TestCase):
             6062, 60621, 60622, 60623, 60624, 60629, 1000006062,
             6063, 60631, 60632, 60633, 60634, 60639, 1000006063,
             6064, 60641, 60642, 60643, 60644, 60649, 1000006064,
+            6066, 60661, 60662, 60663, 60664, 60669, 1000006066,
+            6067, 60671, 60672, 60673, 60674, 60679, 1000006067,
+            6068, 60681, 60682, 60683, 60684, 60689, 1000006068,
         ):
             self.assertTrue((directory / f"{historical}.txt").is_file())
 
     def test_stable_readme_targets_and_full_scope_notes(self):
-        self.assertEqual(self.version, "5.5.6")
-        self.assertEqual(self.base, 6068)
+        self.assertEqual(self.version, "5.5.7")
+        self.assertEqual(self.base, 6069)
         readme = (ROOT / "README.md").read_text()
         self.assertIn("Hermes Android", readme)
         self.assertIn("base build", readme)
@@ -86,13 +89,15 @@ class ReleaseCandidateMaterialsTest(unittest.TestCase):
         self.assertIn("f-droid.org", readme.lower())
         self.assertIn(f"docs/releases/{self.version}.md", readme)
         self.assertIn(f"## What's new in v{self.version}", readme)
+        self.assertIn("## What's new in v5.5.6", readme)
         self.assertIn("## What's new in v5.5.5", readme)
-        self.assertIn("## What's new in v5.5.4", readme)
-        self.assertNotIn("## What's new in v5.5.3", readme)
+        self.assertNotIn("## What's new in v5.5.4", readme)
         patch_notes_path = ROOT / f"docs/releases/{self.version}.md"
         self.assertTrue(patch_notes_path.is_file(), f"Missing {patch_notes_path}")
         patch_notes = patch_notes_path.read_text()
         self.assertTrue(patch_notes.strip())
+        self.assertIn("60684", patch_notes)
+        self.assertIn("6066", patch_notes)
         self.assertIn("6061", patch_notes)
         self.assertIn("6060", patch_notes)
         self.assertIn("6059", patch_notes)
@@ -127,20 +132,20 @@ class ReleaseCandidateMaterialsTest(unittest.TestCase):
         self.assertIn("5.3.1", patch_notes)
         self.assertIn("5.3.0", patch_notes)
         self.assertIn("5.2.4", patch_notes)
-        # Pinned Core maintenance hashes match the reviewed streamed-attachment target.
+        # Pinned Core maintenance hashes match the reviewed scheduler successor.
         manifest = json.loads(
             (ROOT / "server/maintenance/source-manifest.json").read_text()
         )
         self.assertEqual(
-            manifest["source"], "3a0d5eb2fa38d55e7b341db5ced5bc5515151a7e"
+            manifest["source"], "fae0a6cf6effe42d34a2fd57746ce79f803e2bed"
         )
         self.assertEqual(
             manifest["payload_sha256"],
-            "d01c7c5307036725aed8947320c50a1080a9d6a757b25403d2cd93b6a5ba4fd5",
+            "e275df31e5e88219fcecdc5a5b001da47e4b2c76534701bf61579d3dbe7a8572",
         )
         self.assertEqual(
             manifest["runner_sha256"],
-            "fa50865f8d10fbcadb7657e76d50179c7b7ad9112cd67c93eb6674b8d97dd912",
+            "c20e1363497f711f0cef93f171eff9f8f8ab40a0e9c40ae662799074787f7612",
         )
         prev = re.findall(r"^## \[([^\]]+)\]", (ROOT / "CHANGELOG.md").read_text(), re.M)
         if prev and len(prev) > 1:
@@ -221,9 +226,13 @@ class ReleaseCandidateMaterialsTest(unittest.TestCase):
         splits = [self.base * 10 + abi for abi in (1, 2, 3)]
         self.assertIn(str(splits), dart)
         self.assertGreater(min(splits), 60474)
+        self.assertGreater(min(splits), 60684)
         self.assertGreater(self.base * 10 + 4, 60474)
+        self.assertGreater(self.base * 10 + 4, 60684)
         self.assertGreater(self.base * 10 + 9, self.base * 10 + 4)
         self.assertGreater(self.base + 1_000_000_000, 60474)
+        self.assertGreater(self.base + 1_000_000_000, 1_000_006_068)
+        self.assertIn("60684", dart)
         self.assertIn(str(self.base * 10 + 4), dart)
         self.assertIn(str(self.base * 10 + 9), dart)
         self.assertIn(str(self.base + 1_000_000_000), dart)

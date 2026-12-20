@@ -37646,6 +37646,18 @@ abstract class AppLocalizations {
   /// **'Built-in Tailscale: if the first check of your server fails, Ares keeps this device\'s place in your tailnet, so trying again no longer needs a new auth key. The connection also stays up while Ares is in the background, and a refused auth key now says so.'**
   String get whats_new_551_tailscale;
 
+  /// What is new in 5.5.7 (every platform): Clarify action visibility on short screens, grouped token counts, cleaner copy without list markers, tidier history scrubber without the earlier-history banner, collapsed tool runs and summary cards. Do not name an operating system or store.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat and history polish: Clarify reply actions stay visible on short screens, token counts use thousands separators, copied text skips list markers, the history scrubber is tidier without the earlier-history banner, and tool runs and summary cards stay tidy.'**
+  String get whats_new_557_polish_history;
+
+  /// What is new in 5.5.7 (devices supporting a system digital assistant app only): optional default digital assistant shortcut opens Ares directly without auto-listening or reading the screen. Keep 'Ares' untranslated; do not name an operating system or store.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital assistant shortcut: you can set Ares as your device\'s default digital assistant app so the system assistant gesture opens Ares. It opens the app only and does not auto-listen or read your screen.'**
+  String get whats_new_557_assistant_launch;
+
   /// What is new in 5.5.6: responsive groups, receipt-confirmed messages, custom model entry and changes since 5.5.5.
   ///
   /// In en, this message translates to:

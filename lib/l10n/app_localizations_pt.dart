@@ -23402,6 +23402,14 @@ class AppLocalizationsPt extends AppLocalizations {
       'Tailscale integrado: se a primeira verificação do seu servidor falhar, o Ares mantém o lugar deste dispositivo na sua tailnet, por isso tentar de novo já não precisa de uma nova chave de autenticação. A ligação também se mantém com o Ares em segundo plano, e uma chave recusada passa a ser indicada.';
 
   @override
+  String get whats_new_557_polish_history =>
+      'Melhorias no chat e no histórico: as ações de resposta do Clarify mantêm-se visíveis em ecrãs curtos, as contagens de tokens usam separadores de milhares, o texto copiado ignora marcadores de lista, o controlo do histórico está mais compacto sem a faixa de histórico anterior e os grupos de ferramentas e cartões de resumo mantêm-se organizados.';
+
+  @override
+  String get whats_new_557_assistant_launch =>
+      'Atalho de assistente digital: pode definir o Ares como aplicação de assistente digital predefinida do dispositivo para abrir o Ares com o gesto do sistema. Apenas abre a aplicação e não escuta automaticamente nem lê o seu ecrã.';
+
+  @override
   String get whats_new_556_groups_models =>
       'Os grupos abrem sem esperar por detalhes opcionais e as mensagens aceites aparecem logo. Introduza um ID de modelo personalizado em ambos os seletores. Inclui conversas por projeto, anexos em fila e cópia das definições.';
 
@@ -47122,6 +47130,14 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String get whats_new_551_tailscale =>
       'Tailscale integrado: se a primeira verificação do seu servidor falhar, o Ares mantém o lugar deste dispositivo na sua tailnet, então tentar de novo não precisa mais de uma nova chave de autenticação. A conexão também continua com o Ares em segundo plano, e uma chave recusada agora é informada.';
+
+  @override
+  String get whats_new_557_polish_history =>
+      'Ajustes no chat e no histórico: as ações de resposta do Clarify continuam visíveis em telas curtas, as contagens de tokens usam separadores de milhares, o texto copiado ignora marcadores de lista, o controle do histórico ficou mais compacto sem o aviso de histórico anterior e os grupos de ferramentas e cartões de resumo continuam organizados.';
+
+  @override
+  String get whats_new_557_assistant_launch =>
+      'Atalho de assistente digital: você pode definir o Ares como aplicativo de assistente digital padrão do dispositivo para abrir o Ares com o gesto do sistema. Ele apenas abre o aplicativo e não escuta automaticamente nem lê a sua tela.';
 
   @override
   String get whats_new_556_groups_models =>

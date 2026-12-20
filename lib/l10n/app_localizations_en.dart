@@ -23072,6 +23072,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Built-in Tailscale: if the first check of your server fails, Ares keeps this device\'s place in your tailnet, so trying again no longer needs a new auth key. The connection also stays up while Ares is in the background, and a refused auth key now says so.';
 
   @override
+  String get whats_new_557_polish_history =>
+      'Chat and history polish: Clarify reply actions stay visible on short screens, token counts use thousands separators, copied text skips list markers, the history scrubber is tidier without the earlier-history banner, and tool runs and summary cards stay tidy.';
+
+  @override
+  String get whats_new_557_assistant_launch =>
+      'Digital assistant shortcut: you can set Ares as your device\'s default digital assistant app so the system assistant gesture opens Ares. It opens the app only and does not auto-listen or read your screen.';
+
+  @override
   String get whats_new_556_groups_models =>
       'Group chats open without waiting for optional details, and accepted messages appear immediately. Enter a custom model ID in either picker style. Also includes project-grouped chats, queued attachments and settings backup.';
 

@@ -157,18 +157,22 @@ Emulator captures of production-signed **4.0.0-rc.7** (version code 30432). Each
 
 ## Current release
 
-**5.5.6** (base build **6068**) is prepared for testing, not published.
+**5.5.7** (base build **6069**) is prepared for release; full merged testing, platform builds and publication remain release-owner gates. No public `v5.5.6` app was released; **v5.5.5** is the latest published stable release. `5.5.7` supersedes the privately delivered `5.5.6` (`60684`) full-runtime ARM64 candidate and includes latest `main`.
 
-- **Responsive groups:** conversation history is displayed without waiting for optional roster, capability or migration details. Initial loads and periodic refreshes share one request flight, with one trailing refresh rather than superseding each other.
-- **Immediate sent-message feedback:** a matching positive group-send receipt displays the message immediately, even while history is slow or persistence is lagging. Canonical history replaces it by exact event ID; unknown or refused sends do not manufacture a delivered bubble or resend automatically.
-- **Custom models in both picker styles:** use the pencil control in the list search field or wheel header, select a configured provider and type the model ID. Blank entry and Cancel change nothing; selection uses the existing model-switch path.
-- **Also since 5.5.5:** group the chat list by project folder, use local `/steer` on busy sessions and queue attachments, and back up NextGen settings with live restoration.
+- **Responsive group history and receipt-confirmed sends:** readable group history loads without waiting for optional roster, capability, migration or slow/failed room status reads (failed status keeps readable history visible and Send safely disabled). Matching positive group-send receipts appear immediately while history catches up, and canonical history replaces them by exact event ID.
+- **Custom models, tool batches and LCM summaries:** enter custom model IDs in both list and wheel pickers; normal chats collapse consecutive tool runs while keeping separate assistant bubbles and expansion state; verified internally generated LCM summaries fold into Summary cards without overriding human text.
+- **Clarify layout and chat polish:** Clarify reply actions remain visible on short phones even beside an error notice (a viewport layout fix, not a claimed verified cure for the reported physical-phone notification crash). Also adds grouped thousands token counts, cleaner transcript copy without Markdown list markers, a tidier history scrubber without the earlier-history banner, and stale embedded tailnet dialer refresh after resume.
+- **Android-only digital assistant shortcut:** registers `ACTION_ASSIST` on `MainActivity` (no new permissions or SDKs) so you can optionally pick Ares as Android's default digital assistant app to launch it with the system gesture (opens Ares only; does not auto-listen or read your screen).
+- **Also retained since 5.5.5:** project-grouped chats, local `/steer` on busy sessions and queued attachments, and NextGen settings backup with live restoration.
+- **Server note:** upgrading Ares does not update a live Hermes server; server changes are available through a compatible server update or installation only. The pinned fresh-server installer (`ares-shared-context-v1.0.1`) can refuse modern process-manager launchers or current checkouts.
 
-Reserved codes: remote splits `60681`/`60682`/`60683`, full-runtime ARM64
-**60684**, Play phone **60689**, Automotive `1000006068`, Apple build `6068`
-and Windows `5.5.6.0`. These exceed the 5.5.5 channel family. Never ship an
-unsplit APK with installed code `6068`.
-See [5.5.6 release notes](docs/releases/5.5.6.md).
+Reserved codes: remote splits `60691`/`60692`/`60693`, full-runtime ARM64
+**60694**, Play phone **60699**, Automotive `1000006069`, Apple build `6069`
+and Windows `5.5.7.0`. Every new split, full-runtime and Play code exceeds both
+the privately installed `5.5.6` full ARM64 code `60684` (`6068*`) and the
+published `5.5.5` (`6066*`) family. Never ship an unsplit APK with installed
+code `6069`.
+See [5.5.7 release notes](docs/releases/5.5.7.md).
 
 Preparation is not publication. Use the stores above or the
 [published releases page](https://github.com/rusty4444/ares/releases) for files
@@ -501,6 +505,16 @@ sanitized implementation and validation record.
 NextGen adapts [Kyllene](https://github.com/Giton22/kyllene) by Giton22 (MIT).
 See [4.0.0 release notes](docs/releases/4.0.0.md).
 
+## What's new in v5.5.7
+
+- **Responsive group history and receipt-confirmed sends:** readable group history loads without waiting for optional or status reads, and matching positive send receipts appear immediately while history catches up.
+- **Custom models, collapsed tool runs and LCM summaries:** enter custom model IDs in both list and wheel pickers, keep tool-call batches collapsed without merging assistant bubbles, and fold verified internally generated LCM summaries cautiously.
+- **Clarify visibility and chat polish:** Clarify reply actions remain visible on short phones even beside an error notice (layout fix only; not a claimed physical-phone crash cure), context token counts use grouped thousands, transcript copy skips Markdown list markers, the history scrubber is tidier without the earlier-history banner, and stale embedded tailnet dialers refresh after resume.
+- **Android-only digital assistant shortcut:** optional `ACTION_ASSIST` launch registration on `MainActivity` with no new permissions or SDKs (opens Ares only; no auto-listening or screen reading).
+- **Retained since 5.5.5:** project-grouped chats, local `/steer` with queued attachments, and NextGen settings backup with live restoration. Server changes remain separate and require a compatible server update or installation.
+
+Prepared for every platform, in all 15 locales; see [5.5.7 release notes](docs/releases/5.5.7.md).
+
 ## What's new in v5.5.6
 
 - **Responsive groups:** conversation history is displayed without waiting for optional roster, capability or migration details. Initial loads and periodic refreshes share one request flight, with one trailing refresh rather than superseding each other.
@@ -508,7 +522,7 @@ See [4.0.0 release notes](docs/releases/4.0.0.md).
 - **Custom models in both picker styles:** use the pencil control in the list search field or wheel header, select a configured provider and type the model ID. Blank entry and Cancel change nothing; selection uses the existing model-switch path.
 - **Also since 5.5.5:** group the chat list by project folder, use local `/steer` on busy sessions and queue attachments, and back up NextGen settings with live restoration.
 
-Prepared for testing; see [5.5.6 release notes](docs/releases/5.5.6.md).
+Private unpublished candidate superseded by 5.5.7; see [5.5.6 release notes](docs/releases/5.5.6.md).
 
 ## What's new in v5.5.5
 
@@ -522,19 +536,6 @@ Prepared for testing; see [5.5.6 release notes](docs/releases/5.5.6.md).
 Pack-of-Pups is **not added**. The audit is **not all complete**. No benchmark speed-up is claimed. Full integrated tests, native/device checks, signed builds and store submission remain release-owner gates; these notes are not evidence that those gates passed.
 
 Every platform, in all 15 locales. See [5.5.5 release notes](docs/releases/5.5.5.md).
-
-## What's new in v5.5.4
-
-- **Lost-turn recovery:** `/discard` and `/discard <admission_id>` use the
-  canonical fenced recovery call, never replay the lost prompt and let the
-  saved queue continue. `/Discard` works too.
-- **More commands that work here:** `/queue` uses the shared server queue;
-  Clear, Retry, bare Compress, History, Export, Branch, Rewind and Checkpoints
-  open or run their existing Ares controls.
-- **No accidental prompts:** gateway commands retain their normal dispatch;
-  an unsupported command keeps your draft and shows the refusal instead.
-
-Every platform, in all 15 locales. See [5.5.4 release notes](docs/releases/5.5.4.md).
 
 ## Features
 
