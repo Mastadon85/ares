@@ -41,6 +41,20 @@ void main() {
         ': Border.all(color: const Color(0x2E0A0A1E), width: 1),',
         'color: Colors.black.withValues(alpha: 0.07),',
       },
+      'lib/core/render/genui_board.dart': {
+        // Categorical chart-slice colours: the data-visualisation palette
+        // matching the web renderer's 8-hue cycle, not app surfaces or
+        // branding. The board's surrounding chrome uses active tokens.
+        'Color(0xFF4F7CFF),',
+        'Color(0xFFF59E0B),',
+        'Color(0xFF10B981),',
+        'Color(0xFF8B5CF6),',
+        'Color(0xFF06B6D4),',
+        'Color(0xFFEF4444),',
+        'Color(0xFF84CC16),',
+        'Color(0xFFEC4899),',
+        'const _pieOtherColor = Color(0xFF9E9E9E);',
+      },
       'lib/core/agent_browser/agent_browser_script.dart': {
         // JavaScript run inside the visited web page: the pin and hold marks
         // Hermes draws over third-party sites. Not an Ares surface, so no
