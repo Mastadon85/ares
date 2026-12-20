@@ -444,6 +444,46 @@ class _BoardRenderer {
       return value == null ? '–' : text(value);
     }
 
+    if (cols.every((col) => col is Map)) {
+      final parsedCols = [
+        for (final col in cols.cast<Map>())
+          _TableColumn(
+            id: col['id'],
+            label: first(col, ['label', 'id']),
+            kind: text(col['kind'], 40).trim().toLowerCase(),
+          ),
+      ];
+      final parsedRows = [
+        for (final row in visibleRows)
+          _TableRow(
+            cells: [
+              for (var i = 0; i < parsedCols.length; i++)
+                () {
+                  final col = parsedCols[i];
+                  final rawCell = row is List
+                      ? (i < row.length ? row[i] : '')
+                      : row is Map
+                          ? (row['cells'] is Map
+                              ? (row['cells'] as Map)[col.id]
+                              : row[col.id])
+                          : '';
+                  final display = cell(rawCell);
+                  return _TableCellData(
+                    display: display,
+                    sortKey: _parseSortKey(rawCell, display, col.kind),
+                  );
+                }(),
+            ],
+          ),
+      ];
+      return _SortableTable(
+        title: title,
+        columns: parsedCols,
+        rows: parsedRows,
+        omitted: omitted,
+      );
+    }
+
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (title.isNotEmpty) Text(title, style: Theme.of(context).textTheme.titleMedium),
       SingleChildScrollView(
@@ -794,4 +834,236 @@ String _formatSharePct(double share) {
     return '${s.endsWith('.0') ? s.substring(0, s.length - 2) : s}%';
   }
   return '${pct.round()}%';
+}
+
+class _TableColumn {
+  const _TableColumn({
+    required this.id,
+    required this.label,
+    required this.kind,
+  });
+
+  final Object? id;
+  final String label;
+  final String kind;
+
+  bool get numeric =>
+      kind == 'number' || kind == 'currency' || kind == 'percent';
+}
+
+class _TableCellData {
+  const _TableCellData({
+    required this.display,
+    required this.sortKey,
+  });
+
+  final String display;
+  final _CellSortKey sortKey;
+}
+
+class _TableRow {
+  const _TableRow({required this.cells});
+
+  final List<_TableCellData> cells;
+}
+
+class _CellSortKey {
+  const _CellSortKey({
+    this.numeric,
+    this.timestampMs,
+    required this.text,
+    required this.isBlank,
+  });
+
+  final double? numeric;
+  final int? timestampMs;
+  final String text;
+  final bool isBlank;
+}
+
+_CellSortKey _parseSortKey(Object? rawCell, String display, String colKind) {
+  final rawValue = rawCell is Map ? rawCell['value'] : rawCell;
+  final rawKind = rawCell is Map && rawCell['kind'] is String
+      ? (rawCell['kind'] as String).trim().toLowerCase()
+      : colKind;
+  final trimmedDisplay = display.trim();
+  final isBlank = rawCell == null ||
+      (rawValue == null && (trimmedDisplay.isEmpty || trimmedDisplay == '–'));
+  if (isBlank) {
+    return const _CellSortKey(text: '', isBlank: true);
+  }
+
+  final fallbackText =
+      (rawValue is String && rawValue.trim().isNotEmpty ? rawValue : display)
+          .trim()
+          .toLowerCase();
+
+  if (rawKind == 'date') {
+    final ts = _parseDateMs(rawValue) ?? _parseDateMs(trimmedDisplay);
+    if (ts != null) {
+      return _CellSortKey(timestampMs: ts, text: fallbackText, isBlank: false);
+    }
+  } else if (rawValue is String &&
+      RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(rawValue.trim())) {
+    final ts = _parseDateMs(rawValue);
+    if (ts != null) {
+      return _CellSortKey(timestampMs: ts, text: fallbackText, isBlank: false);
+    }
+  }
+
+  if (rawValue is num && rawValue.isFinite) {
+    return _CellSortKey(
+      numeric: rawValue.toDouble(),
+      text: fallbackText,
+      isBlank: false,
+    );
+  }
+
+  final isNumericKind =
+      rawKind == 'number' || rawKind == 'currency' || rawKind == 'percent';
+  if (isNumericKind) {
+    final parsed = (rawValue is String ? _parseNumeric(rawValue) : null) ??
+        _parseNumeric(trimmedDisplay);
+    if (parsed != null) {
+      return _CellSortKey(numeric: parsed, text: fallbackText, isBlank: false);
+    }
+  } else if (rawValue is String) {
+    final parsed = double.tryParse(rawValue.trim());
+    if (parsed != null && parsed.isFinite) {
+      return _CellSortKey(numeric: parsed, text: fallbackText, isBlank: false);
+    }
+  }
+
+  return _CellSortKey(text: fallbackText, isBlank: false);
+}
+
+int? _parseDateMs(Object? value) {
+  if (value is num && value.isFinite) return value.toInt();
+  if (value is String) {
+    final dt = DateTime.tryParse(value.trim());
+    if (dt != null) return dt.millisecondsSinceEpoch;
+  }
+  return null;
+}
+
+double? _parseNumeric(String raw) {
+  final cleaned = raw.trim().replaceAll(',', '').replaceAll('−', '-');
+  if (cleaned.isEmpty) return null;
+  final stripped = cleaned.replaceAll(RegExp(r'[\$€£¥₹%\s]'), '');
+  final direct = double.tryParse(stripped);
+  if (direct != null && direct.isFinite) return direct;
+  final match = RegExp(
+    r'^([-+]?)[^\d\-+]{0,4}([-+]?\d+(?:\.\d+)?)\s*(?:%|[a-zA-Z]{0,4})?$',
+  ).firstMatch(cleaned);
+  if (match == null) return null;
+  final parsed = double.tryParse(match.group(2)!);
+  if (parsed == null || !parsed.isFinite) return null;
+  return match.group(1) == '-' ? -parsed : parsed;
+}
+
+int _compareSortKeys(_CellSortKey a, _CellSortKey b, bool ascending) {
+  if (a.isBlank && b.isBlank) return 0;
+  if (a.isBlank) return 1;
+  if (b.isBlank) return -1;
+  final int cmp;
+  if (a.timestampMs != null && b.timestampMs != null) {
+    cmp = a.timestampMs!.compareTo(b.timestampMs!);
+  } else if (a.numeric != null && b.numeric != null) {
+    cmp = a.numeric!.compareTo(b.numeric!);
+  } else {
+    cmp = a.text.compareTo(b.text);
+  }
+  return ascending ? cmp : -cmp;
+}
+
+class _SortableTable extends StatefulWidget {
+  const _SortableTable({
+    required this.title,
+    required this.columns,
+    required this.rows,
+    required this.omitted,
+  });
+
+  final String title;
+  final List<_TableColumn> columns;
+  final List<_TableRow> rows;
+  final bool omitted;
+
+  @override
+  State<_SortableTable> createState() => _SortableTableState();
+}
+
+class _SortableTableState extends State<_SortableTable> {
+  int? _sortColumnIndex;
+  bool _sortAscending = true;
+
+  @override
+  void didUpdateWidget(covariant _SortableTable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_sortColumnIndex != null &&
+        _sortColumnIndex! >= widget.columns.length) {
+      _sortColumnIndex = null;
+      _sortAscending = true;
+    }
+  }
+
+  void _onSort(int columnIndex, bool ascending) {
+    setState(() {
+      _sortColumnIndex = columnIndex;
+      _sortAscending = ascending;
+    });
+  }
+
+  List<_TableRow> get _sortedRows {
+    final col = _sortColumnIndex;
+    if (col == null || col >= widget.columns.length) return widget.rows;
+    final indexed = [
+      for (var i = 0; i < widget.rows.length; i++) (i, widget.rows[i]),
+    ];
+    indexed.sort((a, b) {
+      final cmp = _compareSortKeys(
+        a.$2.cells[col].sortKey,
+        b.$2.cells[col].sortKey,
+        _sortAscending,
+      );
+      return cmp != 0 ? cmp : a.$1.compareTo(b.$1);
+    });
+    return [for (final entry in indexed) entry.$2];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _sortedRows;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.title.isNotEmpty)
+          Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DataTable(
+            sortColumnIndex: _sortColumnIndex,
+            sortAscending: _sortAscending,
+            columns: [
+              for (final col in widget.columns)
+                DataColumn(
+                  label: Text(col.label),
+                  numeric: col.numeric,
+                  onSort: _onSort,
+                ),
+            ],
+            rows: [
+              for (final row in rows)
+                DataRow(
+                  cells: [
+                    for (final cell in row.cells) DataCell(Text(cell.display)),
+                  ],
+                ),
+            ],
+          ),
+        ),
+        if (widget.omitted) const Text('Additional table data omitted.'),
+      ],
+    );
+  }
 }

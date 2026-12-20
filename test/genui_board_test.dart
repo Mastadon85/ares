@@ -447,4 +447,88 @@ void main() {
     expect(find.text('Load plain-text fallback'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('sorts structured table rows when column headers are tapped', (tester) async {
+    await tester.pumpWidget(_app(
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'table',
+            'title': 'Trips',
+            'columns': [
+              {'id': 'city', 'label': 'City'},
+              {'id': 'cost', 'label': 'Cost', 'kind': 'currency'},
+              {'id': 'date', 'label': 'Date', 'kind': 'date'},
+            ],
+            'rows': [
+              {
+                'cells': {
+                  'city': {'text': 'osaka'},
+                  'cost': {'text': r'$150', 'value': 150, 'kind': 'currency'},
+                  'date': {'text': 'Feb 12', 'value': '2025-02-12', 'kind': 'date'},
+                },
+              },
+              {
+                'cells': {
+                  'city': {'text': 'Tokyo'},
+                  'cost': {'text': r'$30', 'value': 30, 'kind': 'currency'},
+                  'date': {'text': 'Mar 20', 'value': '2025-03-20', 'kind': 'date'},
+                },
+              },
+              {
+                'cells': {
+                  'city': {'text': 'Kyoto'},
+                  'cost': {'text': r'$75', 'value': 75, 'kind': 'currency'},
+                  'date': {'text': 'Jan 5', 'value': '2025-01-05', 'kind': 'date'},
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    List<String> renderedCityOrder() {
+      final table = tester.widget<DataTable>(find.byType(DataTable));
+      final labels = [
+        for (final row in table.rows) (row.cells.first.child as Text).data!,
+      ];
+      for (var i = 0; i + 1 < labels.length; i++) {
+        expect(
+          tester.getTopLeft(find.text(labels[i])).dy,
+          lessThan(tester.getTopLeft(find.text(labels[i + 1])).dy),
+        );
+      }
+      return labels;
+    }
+
+    expect(renderedCityOrder(), ['osaka', 'Tokyo', 'Kyoto']);
+
+    await tester.tap(find.text('City'));
+    await tester.pumpAndSettle();
+    expect(renderedCityOrder(), ['Kyoto', 'osaka', 'Tokyo']);
+
+    await tester.tap(find.text('City'));
+    await tester.pumpAndSettle();
+    expect(renderedCityOrder(), ['Tokyo', 'osaka', 'Kyoto']);
+
+    await tester.tap(find.text('Cost'));
+    await tester.pumpAndSettle();
+    expect(renderedCityOrder(), ['Tokyo', 'Kyoto', 'osaka']);
+
+    await tester.tap(find.text('Cost'));
+    await tester.pumpAndSettle();
+    expect(renderedCityOrder(), ['osaka', 'Kyoto', 'Tokyo']);
+
+    await tester.tap(find.text('Date'));
+    await tester.pumpAndSettle();
+    expect(renderedCityOrder(), ['Kyoto', 'osaka', 'Tokyo']);
+
+    await tester.tap(find.text('Date'));
+    await tester.pumpAndSettle();
+    expect(renderedCityOrder(), ['Tokyo', 'osaka', 'Kyoto']);
+
+    expect(tester.takeException(), isNull);
+  });
 }
