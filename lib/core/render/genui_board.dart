@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'render_contract.dart';
@@ -298,6 +300,8 @@ class _BoardRenderer {
         ]);
       case 'list':
         return list(raw);
+      case 'chart':
+        return chart(raw);
       case 'table':
         return table(raw);
       case 'button':
@@ -369,6 +373,59 @@ class _BoardRenderer {
     final subtitle = first(item, ['subtitle']);
     final value = first(item, ['value', 'price', 'rating', 'score', 'meta', 'badge']);
     return Text('$prefix $name${subtitle.isEmpty ? '' : ' — $subtitle'}${value.isEmpty ? '' : ' · $value'}');
+  }
+
+  Widget chart(Map raw) {
+    final chartKind = text(raw['kind'], 80).trim().toLowerCase();
+    if (chartKind != 'pie' && chartKind != 'donut') return fallback(raw);
+    final rawX = raw['x'];
+    final rawSeries = raw['series'];
+    if (rawX is! List || rawSeries is! List || rawSeries.isEmpty) {
+      return fallback(raw);
+    }
+    final firstSeries = rawSeries.first;
+    if (firstSeries is! Map) return fallback(raw);
+    final rawData = firstSeries['data'];
+    if (rawData is! List) return fallback(raw);
+
+    final count = math.min(math.min(rawX.length, rawData.length), maxItems);
+    final slices = <_PieSlice>[];
+    var total = 0.0;
+    for (var i = 0; i < count; i++) {
+      final rawValue = rawData[i];
+      if (rawValue is! num || !rawValue.isFinite || rawValue <= 0) continue;
+      final label = text(rawX[i]);
+      final value = rawValue.toDouble();
+      final color = label == 'Other'
+          ? _pieOtherColor
+          : _piePalette[slices.length % _piePalette.length];
+      slices.add(_PieSlice(label: label, value: value, color: color));
+      total += value;
+    }
+    if (slices.isEmpty || total <= 0) return fallback(raw);
+
+    final rawTitle = first(raw, ['title']);
+    final seriesName = first(firstSeries, ['name']);
+    final title = rawTitle.isNotEmpty
+        ? rawTitle
+        : (seriesName.isNotEmpty ? seriesName : 'Chart');
+    final seriesUnit = text(firstSeries['unit'], 40).trim();
+    final chartUnit = text(raw['unit'], 40).trim();
+    final unit = seriesUnit.isNotEmpty ? seriesUnit : chartUnit;
+    final rawHeight = raw['height'];
+    final size = rawHeight is num && rawHeight.isFinite
+        ? rawHeight.toDouble().clamp(120.0, 480.0)
+        : 240.0;
+
+    return _PieChartBlock(
+      title: title,
+      seriesName: seriesName,
+      unit: unit,
+      donut: chartKind == 'donut',
+      size: size,
+      total: total,
+      slices: slices,
+    );
   }
 
   Widget table(Map raw) {
@@ -467,4 +524,274 @@ class _BoardRenderer {
     final description = first(raw, ['title', 'label', 'text', 'caption']);
     return Text('Unsupported block${kind.isEmpty ? '' : ': $kind'}${description.isEmpty ? '' : ' — $description'}');
   }
+}
+
+const _piePalette = <Color>[
+  Color(0xFF4F7CFF),
+  Color(0xFFF59E0B),
+  Color(0xFF10B981),
+  Color(0xFF8B5CF6),
+  Color(0xFF06B6D4),
+  Color(0xFFEF4444),
+  Color(0xFF84CC16),
+  Color(0xFFEC4899),
+];
+
+const _pieOtherColor = Color(0xFF9E9E9E);
+
+class _PieSlice {
+  const _PieSlice({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final double value;
+  final Color color;
+}
+
+class _PieChartBlock extends StatelessWidget {
+  const _PieChartBlock({
+    required this.title,
+    required this.seriesName,
+    required this.unit,
+    required this.donut,
+    required this.size,
+    required this.total,
+    required this.slices,
+  });
+
+  final String title;
+  final String seriesName;
+  final String unit;
+  final bool donut;
+  final double size;
+  final double total;
+  final List<_PieSlice> slices;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final valuesAreShares = unit == '%';
+    final showSeriesHeader = seriesName.isNotEmpty && seriesName != title;
+
+    Widget buildLegend() {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showSeriesHeader)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(seriesName, style: theme.textTheme.bodySmall),
+            ),
+          for (var i = 0; i < slices.length; i++)
+            Padding(
+              key: ValueKey('genui_pie_legend_row_$i'),
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: slices[i].color,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      slices[i].label,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (valuesAreShares)
+                    Text(_formatChartValue(slices[i].value, '%'))
+                  else ...[
+                    Text(_formatChartValue(slices[i].value, unit)),
+                    const SizedBox(width: 8),
+                    Text(
+                      _formatSharePct(slices[i].value / total),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      );
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(title, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final effectiveSize = math.min(size, constraints.maxWidth);
+                final chartDrawing = SizedBox(
+                  width: effectiveSize,
+                  height: effectiveSize,
+                  child: CustomPaint(
+                    painter: _PieChartPainter(
+                      slices: slices,
+                      total: total,
+                      donut: donut,
+                    ),
+                  ),
+                );
+                final sideBySide =
+                    constraints.maxWidth >= 440 &&
+                    constraints.maxWidth >= effectiveSize + 180;
+                if (sideBySide) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      chartDrawing,
+                      const SizedBox(width: 16),
+                      Expanded(child: buildLegend()),
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Center(child: chartDrawing),
+                    const SizedBox(height: 12),
+                    buildLegend(),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PieChartPainter extends CustomPainter {
+  const _PieChartPainter({
+    required this.slices,
+    required this.total,
+    required this.donut,
+  });
+
+  // Geometry ratios matching PieChart.tsx (BOX=168, OUTER=80, HOLE=52).
+  static const double _outerRatio = 80.0 / 168.0;
+  static const double _holeRatio = 52.0 / 168.0;
+
+  final List<_PieSlice> slices;
+  final double total;
+  final bool donut;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (slices.isEmpty || total <= 0) return;
+    final diameter = math.min(size.width, size.height);
+    if (diameter <= 0) return;
+    final center = Offset(size.width / 2, size.height / 2);
+    final outerRadius = diameter * _outerRatio;
+    final innerRadius = donut ? diameter * _holeRatio : 0.0;
+
+    var startAngle = -math.pi / 2;
+    const fullTurn = 2 * math.pi;
+
+    for (final slice in slices) {
+      final sweep = (slice.value / total) * fullTurn;
+      if (sweep <= 0) continue;
+      if (donut) {
+        final ringWidth = outerRadius - innerRadius;
+        final midRadius = innerRadius + ringWidth / 2;
+        final paint = Paint()
+          ..color = slice.color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = ringWidth
+          ..strokeCap = StrokeCap.butt;
+        if (sweep >= fullTurn - 1e-6) {
+          canvas.drawCircle(center, midRadius, paint);
+        } else {
+          canvas.drawArc(
+            Rect.fromCircle(center: center, radius: midRadius),
+            startAngle,
+            sweep,
+            false,
+            paint,
+          );
+        }
+      } else {
+        final paint = Paint()
+          ..color = slice.color
+          ..style = PaintingStyle.fill;
+        if (sweep >= fullTurn - 1e-6) {
+          canvas.drawCircle(center, outerRadius, paint);
+        } else {
+          canvas.drawArc(
+            Rect.fromCircle(center: center, radius: outerRadius),
+            startAngle,
+            sweep,
+            true,
+            paint,
+          );
+        }
+      }
+      startAngle += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PieChartPainter oldDelegate) {
+    if (oldDelegate.donut != donut ||
+        oldDelegate.total != total ||
+        oldDelegate.slices.length != slices.length) {
+      return true;
+    }
+    for (var i = 0; i < slices.length; i++) {
+      if (oldDelegate.slices[i].value != slices[i].value ||
+          oldDelegate.slices[i].color != slices[i].color) {
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
+String _formatChartNumber(double value) {
+  if (value == value.truncateToDouble()) {
+    return value.toInt().toString();
+  }
+  var formatted = value.toStringAsFixed(2);
+  while (formatted.contains('.') &&
+      (formatted.endsWith('0') || formatted.endsWith('.'))) {
+    formatted = formatted.substring(0, formatted.length - 1);
+  }
+  return formatted;
+}
+
+String _formatChartValue(double value, String unit) {
+  final number = _formatChartNumber(value);
+  if (unit.isEmpty) return number;
+  if (unit == '%') return '$number%';
+  if (unit == r'$' || unit == '€' || unit == '£' || unit == '¥' || unit == '₹') {
+    return '$unit$number';
+  }
+  return '$number $unit';
+}
+
+String _formatSharePct(double share) {
+  final pct = share * 100;
+  if (pct < 10) {
+    final s = pct.toStringAsFixed(1);
+    return '${s.endsWith('.0') ? s.substring(0, s.length - 2) : s}%';
+  }
+  return '${pct.round()}%';
 }

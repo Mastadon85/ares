@@ -324,4 +324,127 @@ void main() {
     expect(sent.single, hasLength(500));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('renders pie and donut chart blocks with legend and guards edge cases', (tester) async {
+    final pieLabels = ['Core ETFs', 'Cash', 'Bonds', 'Individual stocks', 'Crypto'];
+    await tester.pumpWidget(_app(
+      id: 'pie-board',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'pie',
+            'title': 'Sample portfolio split',
+            'x': pieLabels,
+            'series': [
+              {'name': 'Share', 'data': [40, 25, 15, 12, 8]},
+            ],
+            'unit': '%',
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sample portfolio split'), findsOneWidget);
+    expect(find.text('Load plain-text fallback'), findsNothing);
+    final piePaints = tester
+        .widgetList<CustomPaint>(
+          find.descendant(of: find.byType(GenuiBoard), matching: find.byType(CustomPaint)),
+        )
+        .where((cp) => cp.painter != null)
+        .toList();
+    expect(piePaints, hasLength(1));
+    expect(tester.getSize(find.byWidget(piePaints.single)), const Size(240, 240));
+    for (var i = 0; i < pieLabels.length; i++) {
+      expect(find.byKey(ValueKey('genui_pie_legend_row_$i')), findsOneWidget);
+      expect(find.text(pieLabels[i]), findsOneWidget);
+    }
+    expect(find.byKey(ValueKey('genui_pie_legend_row_${pieLabels.length}')), findsNothing);
+    for (final pct in ['40%', '25%', '15%', '12%', '8%']) {
+      expect(find.text(pct), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+
+    final donutLabels = ['Housing', 'Food', 'Other'];
+    await tester.pumpWidget(_app(
+      id: 'donut-board',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'donut',
+            'height': 180,
+            'x': donutLabels,
+            'series': [
+              {'name': 'Monthly spend', 'data': [60, 30, 10]},
+            ],
+            'unit': r'$',
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Monthly spend'), findsOneWidget);
+    expect(find.text('Load plain-text fallback'), findsNothing);
+    final donutPaints = tester
+        .widgetList<CustomPaint>(
+          find.descendant(of: find.byType(GenuiBoard), matching: find.byType(CustomPaint)),
+        )
+        .where((cp) => cp.painter != null)
+        .toList();
+    expect(donutPaints, hasLength(1));
+    expect(tester.getSize(find.byWidget(donutPaints.single)), const Size(180, 180));
+    for (var i = 0; i < donutLabels.length; i++) {
+      expect(find.byKey(ValueKey('genui_pie_legend_row_$i')), findsOneWidget);
+      expect(find.text(donutLabels[i]), findsOneWidget);
+    }
+    expect(find.byKey(ValueKey('genui_pie_legend_row_${donutLabels.length}')), findsNothing);
+    expect(find.text(r'$60'), findsOneWidget);
+    expect(find.text('60%'), findsOneWidget);
+    expect(find.text(r'$30'), findsOneWidget);
+    expect(find.text('30%'), findsOneWidget);
+    expect(find.text(r'$10'), findsOneWidget);
+    expect(find.text('10%'), findsOneWidget);
+    final otherSwatch = tester.widget<Container>(
+      find.descendant(
+        of: find.byKey(const ValueKey('genui_pie_legend_row_2')),
+        matching: find.byType(Container),
+      ),
+    );
+    expect((otherSwatch.decoration as BoxDecoration).color, const Color(0xFF9E9E9E));
+
+    await tester.pumpWidget(_app(
+      id: 'fallback-charts',
+      load: (_) async => {
+        'blocks': [
+          {
+            'type': 'chart',
+            'kind': 'bar',
+            'title': 'Unsupported bar',
+            'x': ['A', 'B'],
+            'series': [
+              {'name': 'S', 'data': [1, 2]},
+            ],
+          },
+          {
+            'type': 'chart',
+            'kind': 'pie',
+            'title': 'Empty pie',
+            'x': ['A', 'B'],
+            'series': [
+              {'name': 'S', 'data': [0, 0]},
+            ],
+          },
+        ],
+      },
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unsupported block: chart — Unsupported bar'), findsOneWidget);
+    expect(find.text('Unsupported block: chart — Empty pie'), findsOneWidget);
+    expect(find.text('Load plain-text fallback'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
