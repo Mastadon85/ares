@@ -157,14 +157,14 @@ Emulator captures of production-signed **4.0.0-rc.7** (version code 30432). Each
 
 ## Current release
 
-**5.5.7** (base build **6069**) is prepared for release; full merged testing, platform builds and publication remain release-owner gates. No public `v5.5.6` app was released; **v5.5.5** is the latest published stable release. `5.5.7` supersedes the privately delivered `5.5.6` (`60684`) full-runtime ARM64 candidate and includes latest `main`.
+**5.5.7** (base build **6069**) supersedes the privately delivered `5.5.6` (`60684`) full-runtime ARM64 candidate and includes the latest integrated upstream fixes. No public `v5.5.6` app was released. Store availability can lag the [GitHub release](https://github.com/rusty4444/ares/releases); upgrading the app does not activate a live server update.
 
 - **Responsive group history and receipt-confirmed sends:** readable group history loads without waiting for optional roster, capability, migration or slow/failed room status reads (failed status keeps readable history visible and Send safely disabled). Matching positive group-send receipts appear immediately while history catches up, and canonical history replaces them by exact event ID.
 - **Custom models, tool batches and LCM summaries:** enter custom model IDs in both list and wheel pickers; normal chats collapse consecutive tool runs while keeping separate assistant bubbles and expansion state; verified internally generated LCM summaries fold into Summary cards without overriding human text.
 - **Clarify layout and chat polish:** Clarify reply actions remain visible on short phones even beside an error notice (a viewport layout fix, not a claimed verified cure for the reported physical-phone notification crash). Also adds grouped thousands token counts, cleaner transcript copy without Markdown list markers, a tidier history scrubber without the earlier-history banner, and stale embedded tailnet dialer refresh after resume.
 - **Android-only digital assistant shortcut:** registers `ACTION_ASSIST` on `MainActivity` (no new permissions or SDKs) so you can optionally pick Ares as Android's default digital assistant app to launch it with the system gesture (opens Ares only; does not auto-listen or read your screen).
 - **Also retained since 5.5.5:** project-grouped chats, local `/steer` on busy sessions and queued attachments, and NextGen settings backup with live restoration.
-- **Server note:** upgrading Ares does not update a live Hermes server; server changes are available through a compatible server update or installation only. The pinned fresh-server installer (`ares-shared-context-v1.0.1`) can refuse modern process-manager launchers or current checkouts.
+- **Server note:** upgrading Ares does not update a live Hermes server. The existing-server maintenance updater requires a recognised launcher and compatible pinned checkout; it can refuse newer process-manager setups. The optional fresh-server installer (`ares-shared-context-v1.0.1`) stages a separate owned server and asks separately before activation.
 
 Reserved codes: remote splits `60691`/`60692`/`60693`, full-runtime ARM64
 **60694**, Play phone **60699**, Automotive `1000006069`, Apple build `6069`
