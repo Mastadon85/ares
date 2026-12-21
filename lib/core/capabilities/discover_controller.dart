@@ -57,7 +57,7 @@ Future<PluginCatalogFeed> defaultDesktopPublicPluginFeedFetcher() async {
         statusCode: response.statusCode,
       );
     }
-    return compute(parseDiscoverPublicPluginsBody, response.body);
+    return await compute(parseDiscoverPublicPluginsBody, response.body);
   } finally {
     client.close();
   }
