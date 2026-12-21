@@ -1268,7 +1268,7 @@ class ChatKanbanDockController extends ChangeNotifier {
       final prefs = await _preferences();
       if (_disposed || scope != _dismissedScope) return;
       // Dismissed before the chat had an id: keep that choice now.
-      if (_dismissedBlock != null) return _saveDismissedBlock();
+      if (_dismissedBlock != null) return await _saveDismissedBlock();
       final stored = _jsonMap(prefs.getString(blockNoticeDismissedKey))?[scope];
       final block = ChatKanbanBlock.values
           .where((b) => b.name == stored)
